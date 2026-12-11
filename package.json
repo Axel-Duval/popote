@@ -1,0 +1,62 @@
+{
+  "name": "popote",
+  "version": "1.0.0",
+  "description": "Self-hosted web application to save and find a household's recipes",
+  "license": "MIT",
+  "author": "Axel Duval",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Axel-Duval/popote.git"
+  },
+  "bugs": "https://github.com/Axel-Duval/popote/issues",
+  "homepage": "https://github.com/Axel-Duval/popote#readme",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev:server": "node --watch --env-file-if-exists=.env src/server/main.ts",
+    "dev:web": "vite --config web/vite.config.ts",
+    "build": "pnpm run build:server && pnpm run build:web",
+    "build:server": "tsc -p tsconfig.build.json",
+    "build:web": "vite build --config web/vite.config.ts",
+    "start": "node dist/server/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@effect/ai-anthropic": "4.2.1",
+    "@effect/ai-openai": "4.2.1",
+    "@effect/platform-node": "4.2.1",
+    "@effect/sql-sqlite-node": "4.2.1",
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource-variable/pixelify-sans": "^5.3.1",
+    "effect": "4.2.1",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@iconify-json/memory": "^1.2.2",
+    "@iconify/tailwind4": "^1.2.3",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "clsx": "^2.1.1",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.0.0",
+    "tailwind-merge": "^3.7.3",
+    "tailwindcss": "4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

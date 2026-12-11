@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 140,
+  "semi": false,
+  "singleQuote": false,
+  "trailingComma": "none",
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "src/server/ciqual-foods.ts",
+    "web/src/lib/api-routes.ts",
+    "web/public/sw-policy.js",
+    "pnpm-lock.yaml",
+    "**/*.md",
+    "docs"
+  ]
+}

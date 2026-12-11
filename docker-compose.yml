@@ -1,0 +1,21 @@
+services:
+  popote:
+    build: .
+    image: popote:latest
+    restart: unless-stopped
+    ports:
+      - "${PORT:-4242}:${PORT:-4242}"
+    environment:
+      # The port is read from the environment (or .env) and used both inside and outside the container.
+      PORT: "${PORT:-4242}"
+      # Set to "true" when the app is served over HTTPS (for example behind a reverse proxy).
+      SECURE_COOKIES: "${SECURE_COOKIES:-false}"
+      # Optional. Without AI_API_KEY the AI features are disabled.
+      AI_PROVIDER: "${AI_PROVIDER:-gemini}"
+      AI_MODEL: "${AI_MODEL:-}"
+      AI_API_KEY: "${AI_API_KEY:-}"
+    volumes:
+      - popote-data:/data
+
+volumes:
+  popote-data:

@@ -1,0 +1,51 @@
+{
+  "name": "Popote",
+  "short_name": "Popote",
+  "id": "/",
+  "description": "Your household's recipes",
+  "categories": ["food", "lifestyle"],
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fef6e6",
+  "theme_color": "#d94400",
+  "share_target": {
+    "action": "/recipes/new",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
+  "shortcuts": [
+    {
+      "name": "New recipe",
+      "url": "/recipes/new"
+    }
+  ],
+  "icons": [
+    {
+      "src": "/icons8-open-book-color-pixels-96.png",
+      "sizes": "96x96",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y"],
+  "categories": {
+    "correctness": "error"
+  },
+  "env": {
+    "builtin": true,
+    "browser": true,
+    "node": true
+  },
+  "rules": {
+    // Effects load data on mount and mirror the draft to derived fields here: that is what the rule asks to avoid, deliberately.
+    "react/set-state-in-effect": "off",
+    // Custom widgets (Select, ActionMenu, ChipGroup, HeartPicker) set the ARIA role of a generic element on purpose.
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/no-noninteractive-element-to-interactive-role": "off",
+    // False positives: <option value> inside a <datalist>, and role="separator" in a menu.
+    "jsx-a11y/control-has-associated-label": "off",
+    // Real gaps still to fix (the ingredients drawer of cook mode is a click-away overlay). Kept visible without failing the run.
+    "jsx-a11y/click-events-have-key-events": "warn",
+    "jsx-a11y/no-static-element-interactions": "warn",
+    "jsx-a11y/no-noninteractive-element-interactions": "warn"
+  },
+  "overrides": [
+    {
+      // These components forward their children and props, which the rules cannot see.
+      "files": ["web/src/ui/**"],
+      "rules": {
+        "jsx-a11y/heading-has-content": "off",
+        "jsx-a11y/label-has-associated-control": "off"
+      }
+    }
+  ],
+  "ignorePatterns": ["dist", "web/dist", "data", "src/server/ciqual-foods.ts", "web/public/sw-policy.js"]
+}

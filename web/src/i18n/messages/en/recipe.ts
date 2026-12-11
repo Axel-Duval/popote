@@ -1,0 +1,73 @@
+import type { Translate } from "../types.ts"
+import type { recipe as fr } from "../fr/recipe.ts"
+
+export const recipe: Translate<typeof fr> = {
+  "recipe.back": "All recipes",
+  "recipe.notFound": "Recipe not found.",
+  "recipe.backToList": "Back to recipes",
+  "recipe.confirmDelete": "Delete “{title}”? This cannot be undone.",
+  "recipe.cookMode": "Cook mode",
+  "recipe.edit": "Edit",
+  "recipe.moreActions": "More actions",
+  "recipe.share": "Share",
+  "recipe.markdown": "Markdown",
+  "recipe.pdf": "PDF",
+  "recipe.delete": "Delete",
+
+  "recipe.share.title": "Share “{title}”",
+  "recipe.share.close": "Close",
+  "recipe.share.hint":
+    "Anyone with the link can view this recipe (without your personal notes), no account needed. The link you create is copied automatically.",
+  "recipe.share.linkLabel": "Share link",
+  "recipe.share.copied": "Copied",
+  "recipe.share.copy": "Copy",
+  "recipe.share.revoke": "Revoke",
+  "recipe.share.create": "Create a link",
+  "recipe.share.copyFailed": "Could not copy: select the link and copy it manually",
+  "recipe.share.confirmRevoke": "Revoke this link? People who received it will no longer have access.",
+
+  "recipe.byline.added": "Added",
+  "recipe.byline.by": "by",
+  "recipe.byline.on": "on {date}",
+  "recipe.byline.editedOn": "edited on {date}",
+  "recipe.prep": "Prep time",
+  "recipe.cook": "Cooking time",
+  "recipe.servings": "Servings",
+  "recipe.servings.less": "Fewer servings",
+  "recipe.servings.more": "More servings",
+  "recipe.ingredients": "Ingredients",
+  "recipe.ingredients.none": "No ingredients listed.",
+  "recipe.steps": "Method",
+  "recipe.steps.none": "No steps listed.",
+  "recipe.nutrition": "Nutrition facts",
+  "recipe.nutrition.perServing": "per serving",
+  "recipe.nutrition.kcal": "Energy",
+  "recipe.nutrition.proteinG": "Protein",
+  "recipe.nutrition.carbsG": "Carbohydrates",
+  "recipe.nutrition.fatG": "Fat",
+  "recipe.notes": "Notes",
+
+  "recipe.card.servings": { one: "{count} serving", other: "{count} servings" },
+  "recipe.card.rating": {
+    one: "Average rating {average} out of 5, {count} review",
+    other: "Average rating {average} out of 5, {count} reviews"
+  },
+  "recipe.card.inSeason": "In season",
+
+  "recipe.reviews.title": "Reviews",
+  "recipe.reviews.count": { one: "{count} review", other: "{count} reviews" },
+  "recipe.reviews.outOf5": "{rating} out of 5",
+  "recipe.reviews.rating": "Rating",
+  "recipe.reviews.hearts": { one: "{count} heart", other: "{count} hearts" },
+  "recipe.reviews.confirmDeleteOwn": "Delete your review?",
+  "recipe.reviews.confirmDeleteOther": "Delete the review by {author}?",
+  "recipe.reviews.formerAccountThis": "this former account",
+  "recipe.reviews.formerAccount": "Former account",
+  "recipe.reviews.yours": "Your review",
+  "recipe.reviews.commentPlaceholder": "A comment? A tip for next time? (optional)",
+  "recipe.reviews.commentLabel": "Comment",
+  "recipe.reviews.publish": "Publish",
+  "recipe.reviews.update": "Update",
+  "recipe.reviews.delete": "Delete",
+  "recipe.reviews.none": "No reviews yet."
+}

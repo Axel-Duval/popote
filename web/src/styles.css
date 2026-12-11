@@ -1,0 +1,165 @@
+/* Tailwind is used for utilities only (no preflight): every style lives in the components, as utilities, or in the small
+   library of web/src/ui. This file keeps the design tokens, the @theme that exposes them as utilities, a few reusable
+   @utility looks, and the handful of global rules of the base layer at the bottom. */
+@layer theme, base, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Icons are CSS classes (icon-[memory--book], see components/Icon.tsx): the plugin only generates the ones it finds in
+   the source. The "popote" set holds the few icons the Memory set lacks. */
+@plugin "@iconify/tailwind4" {
+  icon-sets: from-folder(popote, "./web/src/icons");
+}
+
+/* The two breakpoints of the app, as variants (narrow:flex-col). Tailwind's own max-* variants exclude the breakpoint
+   itself (width < 700px): these include it, like a CSS max-width query. */
+@custom-variant narrow (@media (max-width: 700px));
+@custom-variant tablet (@media (max-width: 800px));
+
+/* The design tokens of :root exposed as utilities (bg-surface, text-muted, rounded-card, shadow-sticker...).
+   `inline` keeps the utilities pointing at the variables, which stay the single source of the palette. */
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-neutral: var(--neutral);
+  --color-neutral-ink: var(--neutral-ink);
+  --color-neutral-dot: var(--neutral-dot);
+  --color-line: var(--line);
+  --color-orange: var(--orange);
+  --color-orange-d: var(--orange-d);
+  --color-orange-soft: var(--orange-soft);
+  --color-red: var(--red);
+  --color-red-d: var(--red-d);
+  --color-red-soft: var(--red-soft);
+  --color-green: var(--green);
+  --color-green-d: var(--green-d);
+  --color-green-soft: var(--green-soft);
+  --color-purple: var(--purple);
+  --color-purple-d: var(--purple-d);
+  --color-purple-soft: var(--purple-soft);
+  --color-purple-edge: var(--purple-edge);
+  --color-yellow: var(--yellow);
+  --color-yellow-soft: var(--yellow-soft);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --radius-card: var(--radius);
+  --radius-chip: var(--radius-sm);
+  --shadow-sticker: var(--sticker);
+  --font-display: var(--font-title);
+}
+
+/* Reusable looks, usable like any utility (and with variants: print:, hover:, md:...). */
+
+/* The "sticker" surface: a cream card with a thick border. Add rounded-* and shadow-* for the corners and the relief.
+   The colors go through variables so one element can recolor it: [--sticker-bg:...] [--sticker-border:...]. */
+@utility sticker {
+  border: 3px solid var(--sticker-border, var(--line));
+  background: var(--sticker-bg, var(--surface));
+}
+
+/* A dashed rule on one side only: a divider between rows. */
+@utility dashed-t {
+  border-top: 2px dashed var(--line);
+}
+
+@utility dashed-b {
+  border-bottom: 2px dashed var(--line);
+}
+
+/* A boxed section of a page. Margins are left to the places that use it. */
+@utility panel {
+  @apply sticker rounded-card px-[1.3rem] py-4;
+}
+
+/* Rises on hover. Tailwind moves elements with the `translate` property, not `transform`: transitioning `transform`
+   would make the move jump while only the shadow animates. */
+@utility lift {
+  transition:
+    translate 0.12s ease,
+    box-shadow 0.12s ease;
+  &:hover {
+    translate: 0 -3px;
+    box-shadow: 0 7px 0 var(--line);
+  }
+}
+
+/* Only what cannot be a utility lives here: the tokens and defaults of the root, and rules for elements the app does not
+   style itself (the whole page, images, icons). It is declared below utilities, so a utility on an element always wins. */
+@layer base {
+  :root {
+    /* Flat illustration palette: warm cream, saturated vegetable colors, aubergine ink. */
+    --bg: #fef6e6;
+    --surface: #fffdf8;
+    --ink: #2f1b3d;
+    --muted: #7b6688;
+    --neutral: #f4ead6;
+    --neutral-ink: #6b5a73;
+    --neutral-dot: #cdb792;
+    --line: #f0dcbd;
+
+    --orange: #ff5a00;
+    --orange-d: #d94400;
+    --orange-soft: #ffe3d0;
+    --red: #e51f26;
+    --red-d: #c4161c;
+    --red-soft: #ffdcd9;
+    --green: #2eb04b;
+    --green-d: #16793a;
+    --green-soft: #d9f1de;
+    --purple: #7e4b97;
+    --purple-d: #5d3377;
+    --purple-soft: #eadcf3;
+    --purple-edge: #d9c2e6;
+    --yellow: #f8b31c;
+    --yellow-soft: #fdebb9;
+
+    --accent: var(--orange-d);
+    --accent-ink: #ffffff;
+    --accent-soft: var(--orange-soft);
+    --danger: var(--red-d);
+    --ok: var(--green-d);
+    --font-title: "Pixelify Sans Variable", "Nunito Variable", ui-rounded, system-ui, sans-serif;
+    --radius: 22px;
+    --radius-sm: 14px;
+    --sticker: 0 4px 0 var(--line);
+
+    font-family: "Nunito Variable", ui-rounded, "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    line-height: 1.5;
+  }
+
+  /* Paper is white: the root colors are variables, so one override recolors the whole app. */
+  @media print {
+    :root {
+      --bg: #fff;
+      --surface: #fff;
+    }
+  }
+
+  /* No preflight: these are the only resets, applied to every element or to the page itself. */
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+  }
+
+  img {
+    max-width: 100%;
+  }
+
+  /* Every focusable element gets the same ring, whatever its component. */
+  :focus-visible {
+    outline: 3px solid var(--purple);
+    outline-offset: 2px;
+  }
+}

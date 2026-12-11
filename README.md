@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <a href="https://github.com/Axel-Duval/popote/actions/workflows/docker.yml"><img alt="CI" src="https://github.com/Axel-Duval/popote/actions/workflows/docker.yml/badge.svg"></a>
+  <a href="https://github.com/Axel-Duval/popote/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Axel-Duval/popote/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/Axel-Duval/popote/pkgs/container/popote"><img alt="Docker" src="https://img.shields.io/badge/docker-ghcr.io-blue?logo=docker&logoColor=white"></a>
   <a href="https://react.dev"><img alt="React 19" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white"></a>
   <a href="https://effect.website"><img alt="Effect 4" src="https://img.shields.io/badge/Effect-4-black"></a>
@@ -203,11 +203,13 @@ Search runs client-side on the full list of recipes, which makes it available of
 ### Image
 
 ```
-ghcr.io/axel-duval/popote:latest      # latest build of the main branch
-ghcr.io/axel-duval/popote:sha-<sha>   # pinned to a specific commit
+ghcr.io/axel-duval/popote:latest   # latest release
+ghcr.io/axel-duval/popote:1.2.3    # a specific release
+ghcr.io/axel-duval/popote:1.2      # latest patch of a minor version
+ghcr.io/axel-duval/popote:1        # latest minor of a major version
 ```
 
-The image is built for `linux/amd64`.
+The image is built for `linux/amd64` and `linux/arm64` (Raspberry Pi included).
 
 ### Build
 
@@ -215,7 +217,9 @@ The `Dockerfile` has two stages, both on `node:24-slim`: the first installs the 
 
 ### CI/CD: GitHub Actions
 
-[`.github/workflows/docker.yml`](.github/workflows/docker.yml) type-checks, runs the tests, then builds the image and pushes it to GHCR on every push to `main`.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) type-checks, lints and runs the tests on every pull request and every push to `main`.
+
+Releases are manual: in the **Actions** tab, run the [`Release`](.github/workflows/release.yml) workflow from `main` and choose `patch`, `minor` or `major` (or `current` to release the version already in `package.json`). It runs the tests, bumps `version` in `package.json`, creates the `vX.Y.Z` tag, pushes the multi-arch image to GHCR and publishes a GitHub release with generated notes.
 
 ---
 

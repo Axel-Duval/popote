@@ -6,7 +6,7 @@ vi.hoisted(() => {
   Object.defineProperty(globalThis, "navigator", { value: { language: "en-US" }, configurable: true })
 })
 
-import { createUser, deleteUser, exportBackup, importBackup } from "./householdAdmin.ts"
+import { deleteUser, exportBackup, importBackup, setUserRole } from "./householdAdmin.ts"
 import type { HouseholdClient } from "./householdAdmin.ts"
 
 const user = (id: string, username = id): User => ({ id, username, displayName: id, role: "member" }) as unknown as User
@@ -25,11 +25,11 @@ const fakeClient = (initial: ReadonlyArray<User> = [user("ana")]) => {
   const client: HouseholdClient = {
     users: {
       list: () => call("list", () => [...users]),
-      create: ({ payload }) =>
-        call("create", () => {
-          const created = user(`id-${payload.username}`, payload.username)
-          users.push(created)
-          return created
+      setRole: ({ params, payload }) =>
+        call("setRole", () => {
+          const index = users.findIndex((u) => u.id === params.id)
+          users[index] = { ...users[index]!, role: payload.role } as User
+          return users[index]!
         }),
       remove: ({ params }) =>
         call(
@@ -53,23 +53,24 @@ const fakeClient = (initial: ReadonlyArray<User> = [user("ana")]) => {
 const file = (content: string) => ({ text: async () => content })
 
 describe("user administration", () => {
-  it("creates a user with a normalized username and returns the refreshed list", async () => {
+  it("changes a role and returns the refreshed list", async () => {
     const fake = fakeClient()
-    const change = await createUser(fake.client, { username: "  Bob ", displayName: " Bob ", password: "secret123", role: "member" })
+    const change = await setUserRole(fake.client, user("ana"), "admin")
     expect(change.applied).toBe(true)
     expect(change.error).toBeNull()
-    expect(change.users?.map((u) => u.username)).toEqual(["ana", "bob"])
+    expect(change.users?.map((u) => u.role)).toEqual(["admin"])
+    expect(fake.calls).toEqual(["setRole", "list"])
   })
 
-  it("reports a refused creation without refreshing", async () => {
+  it("reports a refused role change without refreshing", async () => {
     const fake = fakeClient()
-    fake.fail("create", "Username already taken")
-    expect(await createUser(fake.client, { username: "ana", displayName: "Ana", password: "secret123", role: "admin" })).toEqual({
+    fake.fail("setRole", "You cannot change your own role")
+    expect(await setUserRole(fake.client, user("ana"), "member")).toEqual({
       applied: false,
       users: null,
-      error: "Username already taken"
+      error: "You cannot change your own role"
     })
-    expect(fake.calls).toEqual(["create"])
+    expect(fake.calls).toEqual(["setRole"])
   })
 
   it("keeps the change as applied when only the refresh fails", async () => {

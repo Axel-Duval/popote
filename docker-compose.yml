@@ -8,8 +8,11 @@ services:
     environment:
       # The port is read from the environment (or .env) and used both inside and outside the container.
       PORT: "${PORT:-4242}"
-      # Set to "true" when the app is served over HTTPS (for example behind a reverse proxy).
-      SECURE_COOKIES: "${SECURE_COOKIES:-false}"
+      # Required: the address Popote is reached at, and its OpenID Connect provider (see README).
+      PUBLIC_URL: "${PUBLIC_URL:?set PUBLIC_URL in .env}"
+      OIDC_ISSUER: "${OIDC_ISSUER:?set OIDC_ISSUER in .env}"
+      OIDC_CLIENT_ID: "${OIDC_CLIENT_ID:?set OIDC_CLIENT_ID in .env}"
+      OIDC_CLIENT_SECRET: "${OIDC_CLIENT_SECRET:?set OIDC_CLIENT_SECRET in .env}"
       # Optional. Without AI_API_KEY the AI features are disabled.
       AI_PROVIDER: "${AI_PROVIDER:-gemini}"
       AI_MODEL: "${AI_MODEL:-}"

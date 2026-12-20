@@ -33,7 +33,7 @@ describe("recipe thumbnails", () => {
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
         const recipes = yield* Recipes
-        yield* sql`INSERT INTO users (id, username, displayName, passwordHash, role, createdAt) VALUES ('u1', 'axel', 'Axel', 'x', 'admin', '2026-01-01')`
+        yield* sql`INSERT INTO users (id, issuer, subject, username, displayName, role, createdAt) VALUES ('u1', 'https://id.test', 'sub-axel', 'axel', 'Axel', 'admin', '2026-01-01')`
         const { id } = yield* recipes.create(input, "u1" as UserId)
         const original = yield* Effect.promise(() => makeJpeg(1600, 1200))
 

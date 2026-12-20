@@ -1,8 +1,8 @@
 import { ingredientLine } from "@shared/markdown.ts"
 import { ingredientsInStep } from "@shared/search.ts"
 import type { Recipe } from "@shared/recipes.ts"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import type { TouchEvent } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
+import type { ReactNode, TouchEvent } from "react"
 import { useParams } from "react-router-dom"
 import { CookTimer } from "../components/CookTimer.tsx"
 import { Icon } from "../components/Icon.tsx"
@@ -11,7 +11,7 @@ import { stepPhotoUrl } from "../lib/api.ts"
 import { loadCookSession, saveCookSession, tabStorage } from "../lib/cookSession.ts"
 import { useRecipes } from "../lib/state.tsx"
 import { useWakeLock } from "../lib/util.ts"
-import { Actions, Button, ButtonLink, Checkbox, cx, Empty, Field, H1, H2, Hint, Link, Stepper } from "../ui/index.ts"
+import { Actions, Button, ButtonLink, Checkbox, cx, Empty, Field, H1, H2, Hint, Link, Stepper, useModalDialog } from "../ui/index.ts"
 
 const COOK_TITLE = "text-[length:clamp(1.6rem,3vw,2.4rem)] font-black"
 const TOP_BUTTON = "min-h-[54px] px-[1.3rem] text-[1.05rem]"
@@ -72,6 +72,43 @@ function Ingredients({
   )
 }
 
+// The ingredient list over a step, as a modal side panel: focus stays inside, Escape or a click beside it closes it.
+function IngredientsDrawer({ children, onClose }: { readonly children: ReactNode; readonly onClose: () => void }) {
+  const { t } = useI18n()
+  const dialog = useModalDialog()
+  const titleId = useId()
+  return (
+    // The backdrop click is a pointer shortcut: from the keyboard, Escape (onCancel) and the close button do the same.
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+      // The panel fills the dialog, so a click that lands on the dialog itself is on the backdrop.
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+      className="my-0 mr-0 ml-auto h-dvh max-h-none w-[min(540px,100%)] max-w-none border-0 border-l-4 border-line bg-bg p-0 text-ink backdrop:bg-[rgb(47_27_61/45%)]"
+    >
+      <div className="h-full overflow-auto p-[1.2rem]">
+        <div className="mb-[0.8rem] flex items-center justify-between">
+          <H2 id={titleId} className="m-0">
+            {t("cook.ingredients")}
+          </H2>
+          <Button className="min-h-[52px]" onClick={onClose} data-autofocus>
+            <Icon name="close" />
+            {t("cook.drawer.close")}
+          </Button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+
 function Cook({ recipe }: { readonly recipe: Recipe }) {
   const { locale, t } = useI18n()
   // -1 is the ingredients checklist, then one page per step, then the end screen.
@@ -99,7 +136,6 @@ function Cook({ recipe }: { readonly recipe: Recipe }) {
       if (event.target instanceof HTMLInputElement) return
       if (event.key === "ArrowRight" || event.key === "PageDown") go(1)
       else if (event.key === "ArrowLeft" || event.key === "PageUp") go(-1)
-      else if (event.key === "Escape") setDrawer(false)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
@@ -270,26 +306,9 @@ function Cook({ recipe }: { readonly recipe: Recipe }) {
       </footer>
 
       {drawer && (
-        <div
-          className="fixed inset-0 z-20 flex justify-end bg-[rgb(47_27_61/45%)]"
-          role="dialog"
-          aria-label={t("cook.ingredients")}
-          onClick={() => setDrawer(false)}
-        >
-          <div
-            className="w-[min(540px,100%)] overflow-auto border-l-4 border-line bg-bg p-[1.2rem]"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-[0.8rem] flex items-center justify-between">
-              <H2 className="m-0">{t("cook.ingredients")}</H2>
-              <Button className="min-h-[52px]" onClick={() => setDrawer(false)}>
-                <Icon name="close" />
-                {t("cook.drawer.close")}
-              </Button>
-            </div>
-            <Ingredients recipe={recipe} servings={servings} setServings={setServings} checked={checked} toggle={toggle} />
-          </div>
-        </div>
+        <IngredientsDrawer onClose={() => setDrawer(false)}>
+          <Ingredients recipe={recipe} servings={servings} setServings={setServings} checked={checked} toggle={toggle} />
+        </IngredientsDrawer>
       )}
     </div>
   )

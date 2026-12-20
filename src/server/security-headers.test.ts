@@ -9,6 +9,9 @@ import { makeAppLayer } from "./App.ts"
 import { securityHeaders } from "./SecurityHeaders.ts"
 import { Client } from "./test-client.ts"
 import type { Handler } from "./test-client.ts"
+import { FakeOidcProvider } from "./test-oidc.ts"
+
+const provider = new FakeOidcProvider()
 
 // What the static file server needs from the platform: the real file system, as the production server has.
 const platform = NodeHttpPlatform.layer.pipe(Layer.provideMerge(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer, Etag.layerWeak)))
@@ -24,7 +27,7 @@ beforeAll(() => {
   webDir = mkdtempSync(join(tmpdir(), "popote-web-"))
   writeFileSync(join(webDir, "index.html"), "<!doctype html><title>Popote</title>")
   const web = HttpRouter.toWebHandler(
-    makeAppLayer({ databaseFile: ":memory:", secureCookies: false, webDir }).pipe(Layer.provide(platform))
+    makeAppLayer({ databaseFile: ":memory:", oidc: provider.settings, webDir }).pipe(Layer.provide(platform))
   )
   handler = (request) => web.handler(request)
   dispose = web.dispose
@@ -37,7 +40,7 @@ afterAll(async () => {
 
 describe("security headers", () => {
   it("restricts every response to the app's own origin and hides the referrer", async () => {
-    for (const path of ["/", "/recipes/anything", "/api/health", "/api/auth/status"]) {
+    for (const path of ["/", "/recipes/anything", "/api/health"]) {
       const { headers, status } = await new Client(handler).call("GET", path, undefined, BROWSER)
       expect(status, path).toBeLessThan(300)
       expect(headers.get("content-security-policy"), path).toContain("default-src 'self'")

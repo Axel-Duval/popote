@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it } from "vitest"
 import { makeAppLayer } from "./App.ts"
 import type { LlmSettings } from "./Llm.ts"
 import { Client } from "./test-client.ts"
+import { FakeOidcProvider, signIn } from "./test-oidc.ts"
+
+const provider = new FakeOidcProvider()
 
 interface Call {
   readonly url: string
@@ -65,11 +68,11 @@ const start = async (ai: LlmSettings, answer: (payload: unknown) => Response) =>
     return answer({ description: "Light crêpes." })
   }
   const web = HttpRouter.toWebHandler(
-    makeAppLayer({ databaseFile: ":memory:", secureCookies: false, fetch: fakeFetch, ai }).pipe(Layer.provide(HttpServer.layerServices))
+    makeAppLayer({ databaseFile: ":memory:", oidc: provider.settings, fetch: fakeFetch, ai }).pipe(Layer.provide(HttpServer.layerServices))
   )
   disposers.push(web.dispose)
   const client = new Client((request) => web.handler(request))
-  await client.call("POST", "/api/auth/setup", { username: "axel", displayName: "Axel", password: "password123" })
+  await signIn(client, provider, { sub: "sub-axel", preferred_username: "axel", name: "Axel" })
   return { client, calls }
 }
 

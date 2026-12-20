@@ -1,6 +1,7 @@
-import { Config, Option, Redacted } from "effect"
+import { Config, Option, Redacted, Schema } from "effect"
 import { AI_PROVIDERS, DEFAULT_MODELS } from "./Llm.ts"
 import type { LlmSettings } from "./Llm.ts"
+import type { OidcSettings } from "./Oidc.ts"
 
 // AI is enabled by AI_API_KEY alone; AI_PROVIDER defaults to gemini and AI_MODEL to a small model of that provider.
 const AiConfig = Config.all({
@@ -15,11 +16,25 @@ const AiConfig = Config.all({
   })
 )
 
+const isHttpUrl = (value: string) => URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol)
+
+// Kept as written: the issuer must match the provider's own identifier exactly, trailing slash included.
+const HttpUrl = (name: string) =>
+  Config.schema(Schema.String.check(Schema.makeFilter((value: string) => isHttpUrl(value) || "must be an http or https address")), name)
+
+// Sign-in goes through an OpenID Connect provider (Pocket ID, Authelia, Keycloak...), so all four are required.
+const OidcConfig = Config.all({
+  issuer: HttpUrl("OIDC_ISSUER"),
+  clientId: Config.NonEmptyString("OIDC_CLIENT_ID"),
+  clientSecret: Config.Redacted("OIDC_CLIENT_SECRET"),
+  publicUrl: HttpUrl("PUBLIC_URL")
+}).pipe(Config.map((settings): OidcSettings => settings))
+
 export const AppConfig = Config.all({
   port: Config.Port("PORT").pipe(Config.withDefault(4242)),
   dataDir: Config.String("DATA_DIR").pipe(Config.withDefault("./data")),
   webDir: Config.String("WEB_DIR").pipe(Config.withDefault("./web/dist")),
-  secureCookies: Config.Boolean("SECURE_COOKIES").pipe(Config.withDefault(false)),
+  oidc: OidcConfig,
   ai: AiConfig
 })
 

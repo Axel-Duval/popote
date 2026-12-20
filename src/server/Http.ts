@@ -3,13 +3,12 @@ import { HttpApiBuilder } from "effect/http-api"
 import { Api, Authorization, CurrentUser } from "../shared/api.ts"
 import { AiStatus } from "../shared/ai.ts"
 import { ImportResult } from "../shared/backup.ts"
-import { errorFields, Forbidden, Unauthorized } from "../shared/errors.ts"
+import { errorFields, Forbidden } from "../shared/errors.ts"
 import type { Recipe } from "../shared/recipes.ts"
 import { SharedRecipe } from "../shared/shares.ts"
-import { AuthStatus } from "../shared/users.ts"
 import { Ai } from "./Ai.ts"
 import { AiUsage } from "./AiUsage.ts"
-import { Auth, SESSION_TTL_MS } from "./Auth.ts"
+import { Auth } from "./Auth.ts"
 import { Backups } from "./Backups.ts"
 import { Foods } from "./Foods.ts"
 import { photoResponse } from "./PhotoResponse.ts"
@@ -59,40 +58,10 @@ const makeSessionCookieSetter = Effect.gen(function* () {
     })
 })
 
-const AuthHandlers = HttpApiBuilder.group(
-  Api,
-  "auth",
-  Effect.fnUntraced(function* (handlers) {
-    const users = yield* Users
-    const auth = yield* Auth
-    const setSessionCookie = yield* makeSessionCookieSetter
-    return handlers
-      .handle("status", () => users.hasAny.pipe(Effect.map((hasAny) => new AuthStatus({ needsSetup: !hasAny }))))
-      .handle(
-        "setup",
-        Effect.fn(function* ({ payload }) {
-          const user = yield* users.createInitialAdmin(payload)
-          const token = yield* auth.startSession(user.id)
-          yield* setSessionCookie(token, Duration.millis(SESSION_TTL_MS))
-          return user
-        })
-      )
-      .handle(
-        "login",
-        Effect.fn(function* ({ payload }) {
-          const { token, user } = yield* auth.login(payload.username, payload.password)
-          yield* setSessionCookie(token, Duration.millis(SESSION_TTL_MS))
-          return user
-        })
-      )
-  })
-)
-
 const SessionHandlers = HttpApiBuilder.group(
   Api,
   "session",
   Effect.fnUntraced(function* (handlers) {
-    const users = yield* Users
     const auth = yield* Auth
     const setSessionCookie = yield* makeSessionCookieSetter
     return handlers
@@ -103,20 +72,6 @@ const SessionHandlers = HttpApiBuilder.group(
           const token = yield* HttpApiBuilder.securityDecode(Authorization.security.session)
           yield* auth.revoke(Redacted.value(token))
           yield* setSessionCookie("", Duration.zero)
-        })
-      )
-      .handle(
-        "changePassword",
-        Effect.fn(function* ({ payload }) {
-          const user = yield* CurrentUser
-          const valid = yield* users.verifyPassword(user.id, payload.currentPassword)
-          if (!valid) {
-            return yield* new Unauthorized(errorFields("wrongPassword"))
-          }
-          yield* users.setPassword(user.id, payload.newPassword).pipe(Effect.orDie)
-          // Changing the password revokes every session, so the current one is renewed.
-          const token = yield* auth.startSession(user.id)
-          yield* setSessionCookie(token, Duration.millis(SESSION_TTL_MS))
         })
       )
   })
@@ -136,17 +91,10 @@ const UsersHandlers = HttpApiBuilder.group(
         })
       )
       .handle(
-        "create",
-        Effect.fn(function* ({ payload }) {
-          yield* requireAdmin
-          return yield* users.create(payload)
-        })
-      )
-      .handle(
-        "resetPassword",
+        "setRole",
         Effect.fn(function* ({ params, payload }) {
-          yield* requireAdmin
-          yield* users.setPassword(params.id, payload.newPassword)
+          const admin = yield* requireAdmin
+          return yield* users.setRole(params.id, payload.role, admin.id)
         })
       )
       .handle(
@@ -319,7 +267,6 @@ const FoodsHandlers = HttpApiBuilder.group(
 const SystemHandlers = HttpApiBuilder.group(Api, "system", (handlers) => Effect.succeed(handlers.handle("health", () => Effect.void)))
 
 export const ApiHandlers = Layer.mergeAll(
-  AuthHandlers,
   SessionHandlers,
   UsersHandlers,
   RecipesHandlers,

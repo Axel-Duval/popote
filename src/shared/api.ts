@@ -13,23 +13,13 @@ import {
   SuggestResult
 } from "./ai.ts"
 import { Backup, ImportResult } from "./backup.ts"
-import {
-  AiFailed,
-  AiNotConfigured,
-  Conflict,
-  Forbidden,
-  ImportFailed,
-  InvalidPhoto,
-  NotFound,
-  TooManyAttempts,
-  Unauthorized
-} from "./errors.ts"
+import { AiFailed, AiNotConfigured, Conflict, Forbidden, ImportFailed, InvalidPhoto, NotFound, Unauthorized } from "./errors.ts"
 import { Food, FoodLookupInput, FoodMatchInput, FoodMatchResult } from "./foods.ts"
 import { ImportRecipeInput, ImportUrlInput, ImportedRecipe, UrlImport } from "./importing.ts"
 import { Recipe, RecipeId, RecipeInput, StepId } from "./recipes.ts"
 import { Review, ReviewId, ReviewInput } from "./reviews.ts"
 import { Share, ShareId, SharedRecipe } from "./shares.ts"
-import { AuthStatus, ChangePasswordInput, CreateUserInput, LoginInput, ResetPasswordInput, SetupInput, User, UserId } from "./users.ts"
+import { SetRoleInput, User, UserId } from "./users.ts"
 
 export class CurrentUser extends Context.Service<CurrentUser, User>()("popote/CurrentUser") {}
 
@@ -48,48 +38,21 @@ export class Authorization extends HttpApiMiddleware.Service<
 
 const Jpeg = Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "image/jpeg" }))
 
-export const AuthApi = HttpApiGroup.make("auth")
-  .add(
-    HttpApiEndpoint.get("status", "/status", { success: AuthStatus }),
-    HttpApiEndpoint.post("setup", "/setup", {
-      payload: SetupInput,
-      success: User,
-      error: Conflict
-    }),
-    HttpApiEndpoint.post("login", "/login", {
-      payload: LoginInput,
-      success: User,
-      error: [Unauthorized, TooManyAttempts]
-    })
-  )
-  .prefix("/api/auth")
-
+// Signing in is a browser navigation through the OpenID Connect provider, not a JSON call: its routes
+// (/api/auth/oidc/start and /api/auth/oidc/callback) live outside this API, in src/server/OidcRoutes.ts.
 export const SessionApi = HttpApiGroup.make("session")
-  .add(
-    HttpApiEndpoint.get("me", "/me", { success: User }),
-    HttpApiEndpoint.post("logout", "/logout", { success: HttpApiSchema.NoContent }),
-    HttpApiEndpoint.post("changePassword", "/password", {
-      payload: ChangePasswordInput,
-      success: HttpApiSchema.NoContent,
-      error: Unauthorized
-    })
-  )
+  .add(HttpApiEndpoint.get("me", "/me", { success: User }), HttpApiEndpoint.post("logout", "/logout", { success: HttpApiSchema.NoContent }))
   .middleware(Authorization)
   .prefix("/api/auth")
 
 export const UsersApi = HttpApiGroup.make("users")
   .add(
     HttpApiEndpoint.get("list", "/", { success: Schema.Array(User), error: Forbidden }),
-    HttpApiEndpoint.post("create", "/", {
-      payload: CreateUserInput,
-      success: User,
-      error: [Forbidden, Conflict]
-    }),
-    HttpApiEndpoint.post("resetPassword", "/:id/password", {
+    HttpApiEndpoint.put("setRole", "/:id/role", {
       params: { id: UserId },
-      payload: ResetPasswordInput,
-      success: HttpApiSchema.NoContent,
-      error: [Forbidden, NotFound]
+      payload: SetRoleInput,
+      success: User,
+      error: [Forbidden, NotFound, Conflict]
     }),
     HttpApiEndpoint.delete("remove", "/:id", {
       params: { id: UserId },
@@ -274,5 +237,5 @@ export const FoodsApi = HttpApiGroup.make("foods")
   .prefix("/api/foods")
 
 export class Api extends HttpApi.make("popote")
-  .add(AuthApi, SessionApi, UsersApi, RecipesApi, SharedApi, DataApi, AiApi, FoodsApi, SystemApi)
+  .add(SessionApi, UsersApi, RecipesApi, SharedApi, DataApi, AiApi, FoodsApi, SystemApi)
   .annotateMerge(OpenApi.annotations({ title: "Popote" })) {}

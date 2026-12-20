@@ -2,7 +2,7 @@ import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
-const migrations = {
+export const migrations = {
   "0001_init": Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     yield* sql`
@@ -118,6 +118,26 @@ const migrations = {
     const sql = yield* SqlClient.SqlClient
     // Recipe photos scaled down for lists. NULL until generated: photos stored before this migration get theirs on first request.
     yield* sql`ALTER TABLE photos ADD COLUMN thumb BLOB`
+  }),
+  "0007_oidc_accounts": Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    // Sign-in moves to OpenID Connect and passwords go away: an account is now the identity (issuer, subject) its
+    // provider vouches for. Accounts from before cannot be matched to one safely, so they are removed. Recipes,
+    // reviews and AI usage are kept and lose their author (ON DELETE SET NULL); sessions go with their account.
+    yield* sql`DELETE FROM users`
+    yield* sql`DROP TABLE users`
+    yield* sql`
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY,
+        issuer TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        username TEXT NOT NULL UNIQUE,
+        displayName TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('admin', 'member')),
+        createdAt TEXT NOT NULL,
+        UNIQUE (issuer, subject)
+      )
+    `
   })
 }
 

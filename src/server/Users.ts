@@ -1,22 +1,48 @@
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
-import { Conflict, errorFields, NotFound, Unauthorized } from "../shared/errors.ts"
+import { Conflict, errorFields, NotFound } from "../shared/errors.ts"
 import { User } from "../shared/users.ts"
-import type { CreateUserInput, Role, UserId } from "../shared/users.ts"
-import { hashPassword, newId, nowIso, verifyPassword } from "./Security.ts"
+import type { Role, UserId } from "../shared/users.ts"
+import { newId, nowIso } from "./Security.ts"
 
-const CredentialRow = Schema.Struct({ id: Schema.String, passwordHash: Schema.String })
+// What the OpenID Connect provider says about the person signing in.
+export interface Identity {
+  readonly issuer: string
+  readonly subject: string
+  // `preferred_username`, then the local part of `email`: the seed of the Popote username.
+  readonly username: string | undefined
+  // `name`, kept in sync on every sign-in.
+  readonly displayName: string | undefined
+}
+
+const USERNAME_MAX = 32
+const DISPLAY_NAME_MAX = 60
+
+// Usernames are what backups match reviewers by: lowercase, a-z 0-9 . _ -, 2 to 32 characters.
+export const toUsername = (seed: string): string => {
+  const cleaned = seed
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^[-._]+|[-._]+$/g, "")
+    .slice(0, USERNAME_MAX)
+  return cleaned.length >= 2 ? cleaned : "user"
+}
+
+const withSuffix = (base: string, n: number): string => {
+  const suffix = `-${n}`
+  return `${base.slice(0, USERNAME_MAX - suffix.length)}${suffix}`
+}
 
 export class Users extends Context.Service<
   Users,
   {
     readonly list: Effect.Effect<ReadonlyArray<User>>
-    readonly hasAny: Effect.Effect<boolean>
-    createInitialAdmin(input: Omit<typeof CreateUserInput.Type, "role">): Effect.Effect<User, Conflict>
-    create(input: typeof CreateUserInput.Type): Effect.Effect<User, Conflict>
-    authenticate(username: string, password: string): Effect.Effect<User, Unauthorized>
-    verifyPassword(id: UserId, password: string): Effect.Effect<boolean>
-    setPassword(id: UserId, password: string): Effect.Effect<void, NotFound>
+    // The account of this identity, created on its first sign-in: the very first account is the administrator.
+    signIn(identity: Identity): Effect.Effect<User>
+    // Only administrators change roles and remove accounts, and never their own: so there is always an administrator left.
+    setRole(id: UserId, role: Role, actingUserId: UserId): Effect.Effect<User, NotFound | Conflict>
     remove(id: UserId, actingUserId: UserId): Effect.Effect<void, NotFound | Conflict>
   }
 >()("popote/server/Users") {
@@ -24,8 +50,6 @@ export class Users extends Context.Service<
     Users,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
-      // Burned on unknown usernames so response time does not reveal which accounts exist.
-      const dummyHash = yield* hashPassword("popote-dummy-password")
 
       const columns = sql`id, username, displayName, role, createdAt`
 
@@ -39,146 +63,82 @@ export class Users extends Context.Service<
         Result: User,
         execute: (id) => sql`SELECT ${columns} FROM users WHERE id = ${id}`
       })
-      const selectByUsername = SqlSchema.findOneOption({
-        Request: Schema.String,
+      const selectByIdentity = SqlSchema.findOneOption({
+        Request: Schema.Struct({ issuer: Schema.String, subject: Schema.String }),
         Result: User,
-        execute: (username) => sql`SELECT ${columns} FROM users WHERE username = ${username}`
+        execute: ({ issuer, subject }) => sql`SELECT ${columns} FROM users WHERE issuer = ${issuer} AND subject = ${subject}`
       })
-      const selectCredential = SqlSchema.findOneOption({
+      const selectUsernames = SqlSchema.findAll({
         Request: Schema.String,
-        Result: CredentialRow,
-        execute: (username) => sql`SELECT id, passwordHash FROM users WHERE username = ${username}`
-      })
-      const selectCredentialById = SqlSchema.findOneOption({
-        Request: Schema.String,
-        Result: CredentialRow,
-        execute: (id) => sql`SELECT id, passwordHash FROM users WHERE id = ${id}`
-      })
-      const countAdmins = SqlSchema.findOne({
-        Request: Schema.Void,
-        Result: Schema.Struct({ count: Schema.Int }),
-        execute: () => sql`SELECT COUNT(*) AS count FROM users WHERE role = 'admin'`
-      })
-      const countUsers = SqlSchema.findOne({
-        Request: Schema.Void,
-        Result: Schema.Struct({ count: Schema.Int }),
-        execute: () => sql`SELECT COUNT(*) AS count FROM users`
+        Result: Schema.Struct({ username: Schema.String }),
+        // `_` is a LIKE wildcard: the exact matches are picked out afterwards.
+        execute: (base) =>
+          sql`SELECT username FROM users WHERE username = ${base} OR username LIKE ${`${base.slice(0, USERNAME_MAX - 2)}%`}`
       })
 
       const list = selectAll().pipe(Effect.orDie)
-      const hasAny = countUsers().pipe(
-        Effect.map((row) => row.count > 0),
-        Effect.orDie
-      )
 
-      const insert = Effect.fnUntraced(function* (input: Omit<typeof CreateUserInput.Type, "role">, role: Role, onlyIfEmpty: boolean) {
-        const id = yield* newId
-        const createdAt = yield* nowIso
-        const passwordHash = yield* hashPassword(input.password)
-        const inserted = onlyIfEmpty
-          ? yield* sql`
-              INSERT INTO users (id, username, displayName, passwordHash, role, createdAt)
-              SELECT ${id}, ${input.username}, ${input.displayName}, ${passwordHash}, ${role}, ${createdAt}
-              WHERE NOT EXISTS (SELECT 1 FROM users)
-              RETURNING id
-            `
-          : yield* sql`
-              INSERT INTO users (id, username, displayName, passwordHash, role, createdAt)
-              VALUES (${id}, ${input.username}, ${input.displayName}, ${passwordHash}, ${role}, ${createdAt})
-              RETURNING id
-            `
-        return inserted.length > 0
-          ? Option.some(new User({ id: id as UserId, username: input.username, displayName: input.displayName, role, createdAt }))
-          : Option.none()
+      const freeUsername = Effect.fnUntraced(function* (seed: string | undefined) {
+        const base = toUsername(seed ?? "")
+        const taken = new Set((yield* selectUsernames(base)).map((row) => row.username))
+        if (!taken.has(base)) return base
+        for (let n = 2; ; n++) {
+          const candidate = withSuffix(base, n)
+          if (!taken.has(candidate)) return candidate
+        }
       })
 
-      const create = Effect.fn("Users.create")(function* (input: typeof CreateUserInput.Type) {
-        const existing = yield* selectByUsername(input.username).pipe(Effect.orDie)
+      const signIn = Effect.fn("Users.signIn")(function* (identity: Identity) {
+        const displayName = (identity.displayName ?? "").trim().slice(0, DISPLAY_NAME_MAX)
+        const existing = yield* selectByIdentity(identity).pipe(Effect.orDie)
         if (Option.isSome(existing)) {
-          return yield* new Conflict(errorFields("usernameTaken"))
+          if (displayName === "" || displayName === existing.value.displayName) return existing.value
+          yield* sql`UPDATE users SET displayName = ${displayName} WHERE id = ${existing.value.id}`.pipe(Effect.orDie)
+          return new User({ ...existing.value, displayName })
         }
-        const created = yield* insert(input, input.role, false).pipe(Effect.orDie)
+        const created = yield* Effect.gen(function* () {
+          const id = yield* newId
+          const createdAt = yield* nowIso
+          const username = yield* freeUsername(identity.username)
+          // The role is decided in the same statement as the insert, so two first sign-ins cannot both become admin.
+          // A concurrent first sign-in of the same identity is absorbed by the conflict clause.
+          yield* sql`
+            INSERT INTO users (id, issuer, subject, username, displayName, role, createdAt)
+            VALUES (
+              ${id}, ${identity.issuer}, ${identity.subject}, ${username}, ${displayName === "" ? username : displayName},
+              CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'member' ELSE 'admin' END, ${createdAt}
+            )
+            ON CONFLICT (issuer, subject) DO NOTHING
+          `
+          return yield* selectByIdentity(identity)
+        }).pipe(sql.withTransaction, Effect.orDie)
         return yield* Option.match(created, {
-          onNone: () => Effect.die(new Error("insert returned no row")),
+          onNone: () => Effect.die(new Error("the account of a new identity was not stored")),
           onSome: Effect.succeed
         })
       })
 
-      const createInitialAdmin = Effect.fn("Users.createInitialAdmin")(function* (input: Omit<typeof CreateUserInput.Type, "role">) {
-        const created = yield* insert(input, "admin", true).pipe(Effect.orDie)
-        return yield* Option.match(created, {
-          onNone: () => Effect.fail(new Conflict(errorFields("alreadyConfigured"))),
-          onSome: Effect.succeed
-        })
+      const findTarget = Effect.fnUntraced(function* (id: UserId) {
+        const target = yield* selectById(id).pipe(Effect.orDie)
+        if (Option.isNone(target)) return yield* new NotFound(errorFields("userNotFound"))
+        return target.value
       })
 
-      const authenticate = Effect.fn("Users.authenticate")(function* (username: string, password: string) {
-        const credential = yield* selectCredential(username).pipe(Effect.orDie)
-        const valid = yield* verifyPassword(
-          password,
-          Option.match(credential, {
-            onNone: () => dummyHash,
-            onSome: (row) => row.passwordHash
-          })
-        )
-        if (Option.isNone(credential) || !valid) {
-          return yield* new Unauthorized(errorFields("invalidCredentials"))
-        }
-        const user = yield* selectById(credential.value.id).pipe(Effect.orDie)
-        return yield* Option.match(user, {
-          onNone: () => Effect.fail(new Unauthorized(errorFields("invalidCredentials"))),
-          onSome: Effect.succeed
-        })
-      })
-
-      const verify = Effect.fn("Users.verifyPassword")(function* (id: UserId, password: string) {
-        const credential = yield* selectCredentialById(id).pipe(Effect.orDie)
-        const valid = yield* verifyPassword(
-          password,
-          Option.match(credential, {
-            onNone: () => dummyHash,
-            onSome: (row) => row.passwordHash
-          })
-        )
-        return valid && Option.isSome(credential)
-      })
-
-      const setPassword = Effect.fn("Users.setPassword")(function* (id: UserId, password: string) {
-        const passwordHash = yield* hashPassword(password)
-        const updated = yield* sql`UPDATE users SET passwordHash = ${passwordHash} WHERE id = ${id} RETURNING id`.pipe(Effect.orDie)
-        if (updated.length === 0) {
-          return yield* new NotFound(errorFields("userNotFound"))
-        }
-        yield* sql`DELETE FROM sessions WHERE userId = ${id}`.pipe(Effect.orDie)
+      const setRole = Effect.fn("Users.setRole")(function* (id: UserId, role: Role, actingUserId: UserId) {
+        if (id === actingUserId) return yield* new Conflict(errorFields("cannotChangeOwnRole"))
+        const target = yield* findTarget(id)
+        if (target.role === role) return target
+        yield* sql`UPDATE users SET role = ${role} WHERE id = ${id}`.pipe(Effect.orDie)
+        return new User({ ...target, role })
       })
 
       const remove = Effect.fn("Users.remove")(function* (id: UserId, actingUserId: UserId) {
-        if (id === actingUserId) {
-          return yield* new Conflict(errorFields("cannotDeleteSelf"))
-        }
-        const target = yield* selectById(id).pipe(Effect.orDie)
-        if (Option.isNone(target)) {
-          return yield* new NotFound(errorFields("userNotFound"))
-        }
-        if (target.value.role === "admin") {
-          const { count } = yield* countAdmins().pipe(Effect.orDie)
-          if (count <= 1) {
-            return yield* new Conflict(errorFields("cannotDeleteLastAdmin"))
-          }
-        }
+        if (id === actingUserId) return yield* new Conflict(errorFields("cannotDeleteSelf"))
+        yield* findTarget(id)
         yield* sql`DELETE FROM users WHERE id = ${id}`.pipe(Effect.orDie)
       })
 
-      return Users.of({
-        list,
-        hasAny,
-        createInitialAdmin,
-        create,
-        authenticate,
-        verifyPassword: verify,
-        setPassword,
-        remove
-      })
+      return Users.of({ list, signIn, setRole, remove })
     })
   )
 }

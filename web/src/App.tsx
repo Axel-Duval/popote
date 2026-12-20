@@ -18,8 +18,10 @@ import { CookPage, preloadSoon, RecipeFormPage, SettingsPage, SharedRecipePage }
 import { AuthPage } from "./pages/AuthPage.tsx"
 import { RecipeListPage } from "./pages/RecipeListPage.tsx"
 import { RecipePage } from "./pages/RecipePage.tsx"
+import { SignInDonePage } from "./pages/SignInDonePage.tsx"
 import { RecipesProvider, SessionProvider, useSession } from "./lib/state.tsx"
 import { useUpdate } from "./lib/serviceWorker.ts"
+import { SIGN_IN_DONE_PATH } from "./lib/signIn.ts"
 import { useOnline } from "./lib/util.ts"
 import { Actions, Banner, Brand, BrandLink, Button, buttonClass, Empty, PageContainer, TopBar, TopBarLink, TopBarNav } from "./ui/index.ts"
 
@@ -127,10 +129,8 @@ function Gate() {
           <Button onClick={retry}>{t("common.retry")}</Button>
         </AuthCard>
       )
-    case "setup":
-      return <AuthPage mode="setup" />
     case "anonymous":
-      return <AuthPage mode="login" />
+      return <AuthPage />
     case "ready":
       return <Shell />
   }
@@ -165,6 +165,7 @@ function Root() {
       <Loading>
         <Routes>
           <Route path="/s/:token" element={<SharedRecipePage />} />
+          <Route path={SIGN_IN_DONE_PATH} element={<SignInDonePage />} />
           <Route
             path="*"
             element={

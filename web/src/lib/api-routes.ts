@@ -2,20 +2,13 @@
 import type { ApiRoutes } from "./api-types.ts"
 
 export const API_ROUTES = {
-  auth: {
-    status: ["GET", "/api/auth/status"],
-    setup: ["POST", "/api/auth/setup"],
-    login: ["POST", "/api/auth/login"]
-  },
   session: {
     me: ["GET", "/api/auth/me"],
-    logout: ["POST", "/api/auth/logout"],
-    changePassword: ["POST", "/api/auth/password"]
+    logout: ["POST", "/api/auth/logout"]
   },
   users: {
     list: ["GET", "/api/users"],
-    create: ["POST", "/api/users"],
-    resetPassword: ["POST", "/api/users/:id/password"],
+    setRole: ["PUT", "/api/users/:id/role"],
     remove: ["DELETE", "/api/users/:id"]
   },
   recipes: {

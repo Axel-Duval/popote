@@ -116,6 +116,8 @@ export function Select<Value extends string>({ value, options, onChange, classNa
           className="absolute top-full right-0 left-0 z-10 m-0 mt-[6px] flex list-none flex-col gap-1 rounded-chip border-2 border-line bg-surface p-[6px] shadow-[0_4px_0_var(--line)] outline-none"
         >
           {options.map((option, index) => (
+            // The keyboard is handled by the listbox, which points at the active option (aria-activedescendant).
+            // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
             <li
               key={option.value}
               id={`${listId}-${index}`}

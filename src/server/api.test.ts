@@ -5,6 +5,10 @@ import { makeAppLayer } from "./App.ts"
 import { Client } from "./test-client.ts"
 import type { Handler } from "./test-client.ts"
 import { dimensions, makeJpeg } from "./test-jpeg.ts"
+import { FakeOidcProvider, signIn } from "./test-oidc.ts"
+
+const provider = new FakeOidcProvider()
+const AXEL = { sub: "sub-axel", preferred_username: "axel", name: "Axel" }
 
 const recipeBody = {
   title: "Crêpes",
@@ -30,7 +34,7 @@ let dispose: () => Promise<void>
 
 beforeAll(() => {
   const web = HttpRouter.toWebHandler(
-    makeAppLayer({ databaseFile: ":memory:", secureCookies: false }).pipe(Layer.provide(HttpServer.layerServices))
+    makeAppLayer({ databaseFile: ":memory:", oidc: provider.settings }).pipe(Layer.provide(HttpServer.layerServices))
   )
   handler = (request) => web.handler(request)
   dispose = web.dispose
@@ -39,90 +43,22 @@ beforeAll(() => {
 afterAll(() => dispose())
 
 describe("household api", () => {
-  it("requires setup, then authentication for private routes", async () => {
+  it("requires a session for private routes, and makes the first account administrator", async () => {
     const admin = new Client(handler)
-    expect((await admin.call("GET", "/api/auth/status")).json).toEqual({ needsSetup: true })
     expect((await admin.call("GET", "/api/recipes")).status).toBe(401)
-
-    const setup = await admin.call("POST", "/api/auth/setup", { username: "axel", displayName: "Axel", password: "password123" })
-    expect(setup.status).toBe(200)
-    expect(setup.json).toMatchObject({ username: "axel", role: "admin" })
-    expect(setup.headers.get("set-cookie")).toMatch(/HttpOnly/i)
-    expect((await admin.call("GET", "/api/auth/status")).json).toEqual({ needsSetup: false })
-    expect((await admin.call("GET", "/api/auth/me")).json).toMatchObject({ username: "axel" })
-
-    const second = await new Client(handler).call("POST", "/api/auth/setup", {
-      username: "mallory",
-      displayName: "M",
-      password: "password123"
-    })
-    expect(second.status).toBe(409)
-    expect(second.json.code).toBe("alreadyConfigured")
-  })
-
-  it("validates login credentials and locks out repeated failures", async () => {
-    const anon = new Client(handler)
-    const wrong = await anon.call("POST", "/api/auth/login", { username: "axel", password: "wrong-password" })
-    expect(wrong.status).toBe(401)
-    expect(wrong.json.code).toBe("invalidCredentials")
-    expect((await anon.call("POST", "/api/auth/login", { username: "ghost", password: "whatever123" })).status).toBe(401)
-    const ok = await anon.call("POST", "/api/auth/login", { username: "AXEL", password: "password123" })
-    expect(ok.status).toBe(200)
-
-    const attacker = new Client(handler)
-    for (let i = 0; i < 5; i++) {
-      await attacker.call("POST", "/api/auth/login", { username: "locked", password: "nope-nope-nope" })
+    expect((await admin.call("GET", "/api/auth/me")).status).toBe(401)
+    await signIn(admin, provider, AXEL)
+    expect((await admin.call("GET", "/api/auth/me")).json).toMatchObject({ username: "axel", role: "admin" })
+    // Password sign-in is gone.
+    expect((await admin.call("GET", "/api/auth/status")).status).toBe(404)
+    for (const removed of ["/api/auth/setup", "/api/auth/login", "/api/auth/password"]) {
+      expect((await admin.call("POST", removed, {})).status, removed).toBe(404)
     }
-    expect((await attacker.call("POST", "/api/auth/login", { username: "locked", password: "nope-nope-nope" })).status).toBe(429)
-  })
-
-  it("manages users as an admin only", async () => {
-    const admin = new Client(handler)
-    await admin.call("POST", "/api/auth/login", { username: "axel", password: "password123" })
-    const created = await admin.call("POST", "/api/users", {
-      username: "camille",
-      displayName: "Camille",
-      password: "secret-pass-1",
-      role: "member"
-    })
-    expect(created.status).toBe(200)
-    expect((await admin.call("POST", "/api/users", { ...created.json, password: "secret-pass-1", role: "member" })).status).toBe(409)
-
-    const member = new Client(handler)
-    expect((await member.call("POST", "/api/auth/login", { username: "camille", password: "secret-pass-1" })).status).toBe(200)
-    expect((await member.call("GET", "/api/users")).status).toBe(403)
-    expect((await member.call("DELETE", `/api/users/${created.json.id}`)).status).toBe(403)
-
-    const me = (await admin.call("GET", "/api/auth/me")).json
-    const selfDelete = await admin.call("DELETE", `/api/users/${me.id}`)
-    expect(selfDelete.status).toBe(409)
-    expect(selfDelete.json.code).toBe("cannotDeleteSelf")
-
-    expect((await admin.call("POST", `/api/users/${created.json.id}/password`, { newPassword: "brand-new-pass" })).status).toBe(204)
-    expect((await member.call("GET", "/api/auth/me")).status).toBe(401)
-    expect((await member.call("POST", "/api/auth/login", { username: "camille", password: "brand-new-pass" })).status).toBe(200)
-
-    expect((await admin.call("DELETE", `/api/users/${created.json.id}`)).status).toBe(204)
-    expect((await member.call("GET", "/api/auth/me")).status).toBe(401)
-  })
-
-  it("changes password and ends the session on logout", async () => {
-    const client = new Client(handler)
-    await client.call("POST", "/api/auth/login", { username: "axel", password: "password123" })
-    expect((await client.call("POST", "/api/auth/password", { currentPassword: "nope", newPassword: "another-pass-1" })).status).toBe(401)
-    expect(
-      (await client.call("POST", "/api/auth/password", { currentPassword: "password123", newPassword: "another-pass-1" })).status
-    ).toBe(204)
-    expect((await client.call("GET", "/api/auth/me")).status).toBe(200)
-    expect((await client.call("POST", "/api/auth/logout")).status).toBe(204)
-    expect((await client.call("GET", "/api/auth/me")).status).toBe(401)
-    expect((await new Client(handler).call("POST", "/api/auth/login", { username: "axel", password: "password123" })).status).toBe(401)
-    expect((await client.call("POST", "/api/auth/login", { username: "axel", password: "another-pass-1" })).status).toBe(200)
   })
 
   it("covers recipe CRUD, photos, shares and backups", async () => {
     const client = new Client(handler)
-    await client.call("POST", "/api/auth/login", { username: "axel", password: "another-pass-1" })
+    await signIn(client, provider, AXEL)
 
     expect((await client.call("POST", "/api/recipes", { ...recipeBody, servings: 0 })).status).toBe(400)
     expect((await client.call("POST", "/api/recipes", { ...recipeBody, title: "" })).status).toBe(400)
@@ -238,7 +174,7 @@ describe("household api", () => {
 
   it("caches photo responses for a version-matched URL and revalidates otherwise", async () => {
     const client = new Client(handler)
-    await client.call("POST", "/api/auth/login", { username: "axel", password: "another-pass-1" })
+    await signIn(client, provider, AXEL)
     const id: string = (await client.call("POST", "/api/recipes", recipeBody)).json.id
     const jpeg = await makeJpeg(800, 600)
     const version: number = (await client.call("PUT", `/api/recipes/${id}/photo`, jpeg)).json.photoVersion
@@ -299,7 +235,7 @@ describe("household api", () => {
 
   it("serves a list thumbnail made at upload, replaced with the photo, and carried through backups", async () => {
     const client = new Client(handler)
-    await client.call("POST", "/api/auth/login", { username: "axel", password: "another-pass-1" })
+    await signIn(client, provider, AXEL)
     const id: string = (await client.call("POST", "/api/recipes", recipeBody)).json.id
     expect((await client.call("GET", `/api/recipes/${id}/thumbnail`)).status).toBe(404)
     expect((await client.call("GET", "/api/recipes/missing/thumbnail")).status).toBe(404)
@@ -347,7 +283,7 @@ describe("household api", () => {
 
   it("rejects a backup containing a non-JPEG photo without importing anything", async () => {
     const client = new Client(handler)
-    await client.call("POST", "/api/auth/login", { username: "axel", password: "another-pass-1" })
+    await signIn(client, provider, AXEL)
     const before = (await client.call("GET", "/api/recipes")).json.length
     const bad = await client.call("POST", "/api/data/import", {
       format: "popote/v1",
@@ -362,7 +298,7 @@ describe("household api", () => {
 
   it("searches the Ciqual table and suggests a food per ingredient without AI", async () => {
     const client = new Client(handler)
-    await client.call("POST", "/api/auth/login", { username: "axel", password: "another-pass-1" })
+    await signIn(client, provider, AXEL)
     expect((await new Client(handler).call("GET", "/api/foods?q=poireau")).status).toBe(401)
 
     const typed = (await client.call("GET", `/api/foods?q=${encodeURIComponent("poir")}`)).json.map((f: { name: string }) => f.name)
@@ -386,7 +322,7 @@ describe("household api", () => {
 
   it("stores the Ciqual food and weight chosen for an ingredient", async () => {
     const client = new Client(handler)
-    await client.call("POST", "/api/auth/login", { username: "axel", password: "another-pass-1" })
+    await signIn(client, provider, AXEL)
     const created = await client.call("POST", "/api/recipes", {
       ...recipeBody,
       ingredients: [{ quantity: 1, unit: "boîte", name: "tomates pelées", note: "", foodCode: 20047, grams: 400 }]
@@ -401,17 +337,10 @@ describe("household api", () => {
 
   it("keeps one review per person, averages ratings and restricts deletion", async () => {
     const admin = new Client(handler)
-    await admin.call("POST", "/api/auth/login", { username: "axel", password: "another-pass-1" })
-    const memberUser = (
-      await admin.call("POST", "/api/users", {
-        username: "dominique",
-        displayName: "Dominique",
-        password: "secret-pass-2",
-        role: "member"
-      })
-    ).json
+    await signIn(admin, provider, AXEL)
     const member = new Client(handler)
-    await member.call("POST", "/api/auth/login", { username: "dominique", password: "secret-pass-2" })
+    await signIn(member, provider, { sub: "sub-dominique", preferred_username: "dominique", name: "Dominique" })
+    const memberUser = (await member.call("GET", "/api/auth/me")).json
     const id: string = (await admin.call("POST", "/api/recipes", recipeBody)).json.id
     const rated = () => admin.call("GET", "/api/recipes").then((r) => r.json.find((recipe: { id: string }) => recipe.id === id).rating)
 

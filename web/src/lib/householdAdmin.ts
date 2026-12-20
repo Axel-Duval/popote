@@ -1,4 +1,4 @@
-// Household administration and data backup behind the settings page: user list changes, JSON export and import.
+// Household administration and data backup behind the settings page: account roles and removal, JSON export and import.
 // Free of React and of the browser: the HTTP client is passed in, so each rule can be tested with a fake.
 import type { Role, User } from "@shared/users.ts"
 import { BACKUP_FORMAT } from "@shared/backupFormat.ts"
@@ -8,15 +8,8 @@ import type { Outcome } from "./outcome.ts"
 import { errorMessage } from "./util.ts"
 
 export type HouseholdClient = {
-  readonly users: Pick<ApiClient["users"], "list" | "create" | "remove">
+  readonly users: Pick<ApiClient["users"], "list" | "setRole" | "remove">
   readonly data: Pick<ApiClient["data"], "export" | "import">
-}
-
-export interface NewUser {
-  readonly username: string
-  readonly displayName: string
-  readonly password: string
-  readonly role: Role
 }
 
 // A change to the user list. `applied` tells whether the change itself went through; `users` is the refreshed list,
@@ -34,18 +27,8 @@ const thenRefresh = async (client: HouseholdClient, change: () => Promise<unknow
   return refreshed.ok ? { applied: true, users: refreshed.value, error: null } : { applied: true, users: null, error: refreshed.error }
 }
 
-// Usernames are case-insensitive and stored lowercase.
-export const createUser = (client: HouseholdClient, user: NewUser): Promise<UserChange> =>
-  thenRefresh(client, () =>
-    client.users.create({
-      payload: {
-        username: user.username.trim().toLowerCase(),
-        displayName: user.displayName.trim(),
-        password: user.password,
-        role: user.role
-      }
-    })
-  )
+export const setUserRole = (client: HouseholdClient, user: Pick<User, "id">, role: Role): Promise<UserChange> =>
+  thenRefresh(client, () => client.users.setRole({ params: { id: user.id }, payload: { role } }))
 
 export const deleteUser = (client: HouseholdClient, user: Pick<User, "id">): Promise<UserChange> =>
   thenRefresh(client, () => client.users.remove({ params: { id: user.id } }))

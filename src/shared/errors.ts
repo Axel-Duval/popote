@@ -13,16 +13,11 @@ export const ERROR_CODES = [
   "notAPdf",
   "nothingToAnalyze",
   "noRecipeFound",
-  "usernameTaken",
-  "alreadyConfigured",
-  "invalidCredentials",
   "userNotFound",
   "cannotDeleteSelf",
-  "cannotDeleteLastAdmin",
-  "wrongPassword",
+  "cannotChangeOwnRole",
   "adminOnly",
   "sessionExpired",
-  "tooManyAttempts",
   "recipeNotFound",
   "stepNotFound",
   "photoNotFound",
@@ -59,16 +54,11 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
   notAPdf: "This file is not a valid PDF",
   nothingToAnalyze: "Provide a text, a photo or a PDF to analyze",
   noRecipeFound: "No recipe was found in this content",
-  usernameTaken: "This username already exists",
-  alreadyConfigured: "The application is already set up",
-  invalidCredentials: "Invalid credentials",
   userNotFound: "User not found",
   cannotDeleteSelf: "You cannot delete your own account",
-  cannotDeleteLastAdmin: "The last administrator cannot be deleted",
-  wrongPassword: "Current password is incorrect",
+  cannotChangeOwnRole: "You cannot change your own role",
   adminOnly: "Administrators only",
   sessionExpired: "Session expired",
-  tooManyAttempts: "Too many attempts, please try again later",
   recipeNotFound: "Recipe not found",
   stepNotFound: "Step not found",
   photoNotFound: "Photo not found",
@@ -109,8 +99,6 @@ export class Forbidden extends Schema.TaggedError<Forbidden>()("Forbidden", Erro
 export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", ErrorFields, { httpApiStatus: 404 }) {}
 
 export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", ErrorFields, { httpApiStatus: 409 }) {}
-
-export class TooManyAttempts extends Schema.TaggedError<TooManyAttempts>()("TooManyAttempts", ErrorFields, { httpApiStatus: 429 }) {}
 
 export class InvalidPhoto extends Schema.TaggedError<InvalidPhoto>()("InvalidPhoto", ErrorFields, { httpApiStatus: 422 }) {}
 

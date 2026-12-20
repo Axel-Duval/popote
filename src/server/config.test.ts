@@ -2,7 +2,36 @@ import { ConfigProvider, Effect } from "effect"
 import { describe, expect, it } from "vitest"
 import { AppConfig } from "./Config.ts"
 
-const load = (env: Record<string, string>) => Effect.runPromise(AppConfig.parse(ConfigProvider.fromEnv({ env })))
+const OIDC: Record<string, string> = {
+  OIDC_ISSUER: "https://id.example.com",
+  OIDC_CLIENT_ID: "popote",
+  OIDC_CLIENT_SECRET: "secret",
+  PUBLIC_URL: "https://popote.example.com"
+}
+
+const load = (env: Record<string, string>, oidc: Record<string, string> = OIDC) =>
+  Effect.runPromise(AppConfig.parse(ConfigProvider.fromEnv({ env: { ...oidc, ...env } })))
+
+describe("OpenID Connect configuration", () => {
+  it("is required", async () => {
+    for (const missing of Object.keys(OIDC)) {
+      const { [missing]: _, ...rest } = OIDC
+      await expect(load({}, rest), missing).rejects.toThrow(missing)
+    }
+  })
+
+  it("keeps the issuer exactly as written and only accepts http or https addresses", async () => {
+    const { oidc } = await load({ OIDC_ISSUER: "https://auth.example.com/realms/home/" })
+    expect(oidc).toMatchObject({
+      issuer: "https://auth.example.com/realms/home/",
+      clientId: "popote",
+      publicUrl: "https://popote.example.com"
+    })
+    await expect(load({ OIDC_ISSUER: "id.example.com" })).rejects.toThrow()
+    await expect(load({ PUBLIC_URL: "ftp://popote.example.com" })).rejects.toThrow()
+    await expect(load({ OIDC_CLIENT_ID: "" })).rejects.toThrow()
+  })
+})
 
 describe("AI configuration", () => {
   it("is disabled without an API key", async () => {

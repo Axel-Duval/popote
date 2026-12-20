@@ -5,6 +5,9 @@ import type { AppOptions } from "./App.ts"
 import { makeAppLayer } from "./App.ts"
 import { extractRecipe, isoMinutes, pageText, parseIngredientLine } from "./RecipePage.ts"
 import { Client } from "./test-client.ts"
+import { FakeOidcProvider, signIn } from "./test-oidc.ts"
+
+const provider = new FakeOidcProvider()
 
 const ingredient = (line: string) => {
   const parsed = parseIngredientLine(line)
@@ -148,7 +151,7 @@ const makeWeb = (ai: AppOptions["ai"]) =>
   HttpRouter.toWebHandler(
     makeAppLayer({
       databaseFile: ":memory:",
-      secureCookies: false,
+      oidc: provider.settings,
       fetch: fakeFetch,
       resolveHost: async (hostname) => (HOSTS[hostname] === undefined ? [] : [HOSTS[hostname]]),
       ai
@@ -172,7 +175,7 @@ describe("import from a link", () => {
 
   it("reads a recipe page without AI, with its photo", async () => {
     cook = new Client(handler)
-    await cook.call("POST", "/api/auth/setup", { username: "axel", displayName: "Axel", password: "password123" })
+    await signIn(cook, provider, { sub: "sub-axel", preferred_username: "axel", name: "Axel" })
     expect(
       (await new Client(handler).call("POST", "/api/recipes/import-url", { locale: "fr", url: "https://cuisine.example/bourguignon/" }))
         .status
@@ -259,7 +262,7 @@ describe("import from a link", () => {
 
   it("imports pages without structured recipe through the AI", async () => {
     withAi = new Client(aiHandler)
-    await withAi.call("POST", "/api/auth/setup", { username: "axel", displayName: "Axel", password: "password123" })
+    await signIn(withAi, provider, { sub: "sub-axel", preferred_username: "axel", name: "Axel" })
     for (const tags of [["Plat principal", "Mijoté"], ["Plat principal"]]) {
       await withAi.call("POST", "/api/recipes", {
         title: `Recipe ${tags.length}`,

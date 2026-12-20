@@ -18,7 +18,7 @@ const Server = Layer.unwrap(
 
     const app = makeAppLayer({
       databaseFile,
-      secureCookies: config.secureCookies,
+      oidc: config.oidc,
       ai: config.ai,
       webDir: hasWeb ? webDir : undefined
     })

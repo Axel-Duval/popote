@@ -1,15 +1,16 @@
 import type { Msg } from "../types.ts"
 
 export const auth = {
-  "auth.setup.intro": "Bienvenue ! Créez le compte administrateur du foyer.",
   "auth.login.intro": "Connectez-vous pour retrouver vos recettes.",
-  "auth.username": "Nom d'utilisateur",
-  "auth.displayName": "Nom affiché",
-  "auth.password": "Mot de passe",
-  "auth.setup.hint": "8 caractères minimum. Le nom d'utilisateur accepte a-z, 0-9, point, tiret et underscore.",
-  "auth.setup.submit": "Créer le compte",
   "auth.login.submit": "Se connecter",
+  "auth.error.providerUnreachable": "Le service de connexion est injoignable. Réessayez dans un instant.",
+  "auth.error.loginDenied":
+    "La connexion a été annulée ou refusée. Si vous n'avez pas accès à Popote, demandez-le à l'administrateur du foyer.",
+  "auth.error.loginExpired": "La connexion a pris trop de temps ou a été lancée ailleurs. Réessayez.",
+  "auth.error.loginFailed": "La connexion n'a pas abouti. Réessayez.",
   "auth.expired.title": "Session expirée",
-  "auth.expired.body": "Reconnectez-vous pour continuer : ce que vous étiez en train de faire est conservé.",
-  "auth.expired.signOut": "Se déconnecter"
+  "auth.expired.body": "Reconnectez-vous en tant que {name} pour continuer : ce que vous étiez en train de faire est conservé.",
+  "auth.expired.signOut": "Se déconnecter",
+  "auth.done.body": "Vous êtes connecté. Vous pouvez fermer cette fenêtre.",
+  "auth.done.open": "Ouvrir Popote"
 } satisfies Record<string, Msg>

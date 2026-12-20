@@ -1,39 +1,19 @@
-import type { Role, User } from "@shared/users.ts"
+import type { User } from "@shared/users.ts"
 import { BACKUP_FORMAT } from "@shared/backupFormat.ts"
 import { Icon } from "../components/Icon.tsx"
-import { useCallback, useEffect, useId, useRef, useState } from "react"
-import type { FormEvent } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { AiUsagePanel } from "../components/AiUsagePanel.tsx"
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx"
 import { useConfirm } from "../components/useConfirm.tsx"
 import { LanguagePicker } from "../components/LanguagePicker.tsx"
 import { useI18n } from "../i18n/index.tsx"
 import { api } from "../lib/api.ts"
-import { createUser, deleteUser, exportBackup, importBackup } from "../lib/householdAdmin.ts"
+import { deleteUser, exportBackup, importBackup, setUserRole } from "../lib/householdAdmin.ts"
 import type { UserChange } from "../lib/householdAdmin.ts"
 import { attempt } from "../lib/outcome.ts"
 import { useRecipes, useSession, useUser } from "../lib/state.tsx"
 import { downloadFile, errorMessage, useOnline } from "../lib/util.ts"
-import {
-  Actions,
-  Button,
-  Dialog,
-  DialogHead,
-  ErrorText,
-  Field,
-  FieldRow,
-  H1,
-  H2,
-  H3,
-  Hint,
-  Input,
-  ItemList,
-  Notice,
-  Panel,
-  RowActions,
-  Select,
-  useModalDialog
-} from "../ui/index.ts"
+import { Actions, Button, ErrorText, H1, H2, Hint, ItemList, Notice, Panel, RowActions } from "../ui/index.ts"
 
 function Feedback({ error, notice }: { readonly error: string | null; readonly notice: string | null }) {
   return (
@@ -44,123 +24,11 @@ function Feedback({ error, notice }: { readonly error: string | null; readonly n
   )
 }
 
-function PasswordSection() {
-  const { t } = useI18n()
-  const [current, setCurrent] = useState("")
-  const [next, setNext] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    setError(null)
-    setNotice(null)
-    const result = await attempt(() => api.session.changePassword({ payload: { currentPassword: current, newPassword: next } }))
-    if (!result.ok) return setError(result.error)
-    setCurrent("")
-    setNext("")
-    setNotice(t("settings.password.changed"))
-  }
-
-  return (
-    <Panel as="form" className="mt-4" onSubmit={submit}>
-      <H2>{t("settings.password.title")}</H2>
-      <Field className="max-w-sm">
-        {t("settings.password.current")}
-        <Input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
-      </Field>
-      <Field className="max-w-sm">
-        {t("settings.password.new")}
-        <Input type="password" autoComplete="new-password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} required />
-      </Field>
-      <Feedback error={error} notice={notice} />
-      <Button type="submit">
-        <Icon name="lock" />
-        {t("settings.password.submit")}
-      </Button>
-    </Panel>
-  )
-}
-
-function ResetPasswordDialog({
-  onClose,
-  onDone,
-  user
-}: {
-  readonly user: User
-  readonly onDone: () => void
-  readonly onClose: () => void
-}) {
-  const { t } = useI18n()
-  const dialog = useModalDialog()
-  const titleId = useId()
-  const [password, setPassword] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    setBusy(true)
-    setError(null)
-    const result = await attempt(() => api.users.resetPassword({ params: { id: user.id }, payload: { newPassword: password } }))
-    if (result.ok) return onDone()
-    setError(result.error)
-    setBusy(false)
-  }
-
-  return (
-    <Dialog
-      ref={dialog}
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault()
-        onClose()
-      }}
-    >
-      <form onSubmit={submit}>
-        <DialogHead
-          title={t("settings.users.resetTitle", { name: user.displayName })}
-          titleId={titleId}
-          closeLabel={t("common.cancel")}
-          onClose={onClose}
-        />
-        <Field>
-          {t("settings.users.password")}
-          <Input
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            data-autofocus
-            aria-describedby={`${titleId}-hint`}
-          />
-        </Field>
-        <Hint id={`${titleId}-hint`}>{t("settings.users.resetHint")}</Hint>
-        {error !== null && <ErrorText role="alert">{error}</ErrorText>}
-        <Actions className="m-0 justify-end">
-          <Button onClick={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" variant="primary" disabled={busy}>
-            <Icon name="lock" />
-            {t("settings.users.resetSubmit")}
-          </Button>
-        </Actions>
-      </form>
-    </Dialog>
-  )
-}
-
 function UsersSection({ self }: { readonly self: User }) {
   const { t } = useI18n()
   const [users, setUsers] = useState<ReadonlyArray<User>>([])
-  const [username, setUsername] = useState("")
-  const [displayName, setDisplayName] = useState("")
-  const [password, setPassword] = useState("")
-  const [role, setRole] = useState<Role>("member")
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [resetting, setResetting] = useState<User | null>(null)
+  const [busy, setBusy] = useState(false)
   const { ask, dialog: confirmDialog } = useConfirm()
 
   const load = useCallback(async () => {
@@ -173,29 +41,13 @@ function UsersSection({ self }: { readonly self: User }) {
     void load()
   }, [load])
 
-  const show = (change: UserChange) => {
-    if (change.users !== null) setUsers(change.users)
-    if (change.error !== null) setError(change.error)
-  }
-
-  const create = async (event: FormEvent) => {
-    event.preventDefault()
+  const apply = async (change: () => Promise<UserChange>) => {
     setError(null)
-    setNotice(null)
-    const change = await createUser(api, { username, displayName, password, role })
-    if (change.applied) {
-      setUsername("")
-      setDisplayName("")
-      setPassword("")
-      setNotice(t("settings.users.created"))
-    }
-    show(change)
-  }
-
-  const reset = (user: User) => {
-    setError(null)
-    setNotice(null)
-    setResetting(user)
+    setBusy(true)
+    const done = await change()
+    setBusy(false)
+    if (done.users !== null) setUsers(done.users)
+    if (done.error !== null) setError(done.error)
   }
 
   const remove = async (user: User) => {
@@ -203,18 +55,16 @@ function UsersSection({ self }: { readonly self: User }) {
       title: t("settings.users.deleteConfirm", { name: user.displayName }),
       confirmLabel: t("settings.users.delete")
     })
-    if (!confirmed) return
-    setError(null)
-    setNotice(null)
-    show(await deleteUser(api, user))
+    if (confirmed) await apply(() => deleteUser(api, user))
   }
 
   return (
     <Panel className="mt-4">
       <H2>{t("settings.users.title")}</H2>
+      <Hint>{t("settings.users.hint")}</Hint>
       <ItemList>
         {users.map((user) => (
-          <li key={user.id} className="flex flex-wrap items-center justify-between gap-2 dashed-b py-[0.4rem]">
+          <li key={user.id} className="flex min-h-[calc(42px+0.8rem)] flex-wrap items-center justify-between gap-2 dashed-b py-[0.4rem]">
             <span>
               <strong>{user.displayName}</strong>{" "}
               <Hint as="span">
@@ -222,72 +72,26 @@ function UsersSection({ self }: { readonly self: User }) {
                 {user.role === "admin" ? ` · ${t("settings.users.adminTag")}` : ""}
               </Hint>
             </span>
-            <RowActions>
-              <Button onClick={() => reset(user)}>
-                <Icon name="lock" />
-                {t("settings.users.resetPassword")}
-              </Button>
-              {user.id !== self.id && (
-                <Button variant="danger" onClick={() => void remove(user)}>
+            {user.id !== self.id && (
+              <RowActions>
+                <Button
+                  disabled={busy}
+                  onClick={() => void apply(() => setUserRole(api, user, user.role === "admin" ? "member" : "admin"))}
+                >
+                  <Icon name={user.role === "admin" ? "arrow-down" : "arrow-up"} />
+                  {user.role === "admin" ? t("settings.users.makeMember") : t("settings.users.makeAdmin")}
+                </Button>
+                <Button variant="danger" disabled={busy} onClick={() => void remove(user)}>
                   <Icon name="trash" />
                   {t("settings.users.delete")}
                 </Button>
-              )}
-            </RowActions>
+              </RowActions>
+            )}
           </li>
         ))}
       </ItemList>
-      <form onSubmit={create}>
-        <H3>{t("settings.users.add")}</H3>
-        <FieldRow>
-          <Field>
-            {t("settings.users.username")}
-            <Input value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" required />
-          </Field>
-          <Field>
-            {t("settings.users.displayName")}
-            <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} required maxLength={60} />
-          </Field>
-          <Field>
-            {t("settings.users.password")}
-            <Input
-              type="password"
-              autoComplete="new-password"
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </Field>
-          <Field>
-            {t("settings.users.role")}
-            <Select
-              value={role}
-              onChange={setRole}
-              options={[
-                { value: "member", label: t("settings.users.role.member") },
-                { value: "admin", label: t("settings.users.role.admin") }
-              ]}
-            />
-          </Field>
-        </FieldRow>
-        <Feedback error={error} notice={notice} />
-        <Button type="submit">
-          <Icon name="plus" />
-          {t("settings.users.create")}
-        </Button>
-      </form>
+      <Feedback error={error} notice={null} />
       {confirmDialog}
-      {resetting !== null && (
-        <ResetPasswordDialog
-          user={resetting}
-          onClose={() => setResetting(null)}
-          onDone={() => {
-            setNotice(t("settings.users.resetDone", { name: resetting.displayName }))
-            setResetting(null)
-          }}
-        />
-      )}
     </Panel>
   )
 }
@@ -422,7 +226,6 @@ export function SettingsPage() {
           {t("settings.account.signOut")}
         </Button>
       </Panel>
-      {online && <PasswordSection />}
       {online && user.role === "admin" && <UsersSection self={user} />}
       {online && <AiSection admin={user.role === "admin"} />}
       <DataSection />

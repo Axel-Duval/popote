@@ -11,6 +11,9 @@ import { Delivery } from "./Delivery.ts"
 import { Foods } from "./Foods.ts"
 import { ApiHandlers, AuthorizationLive, Settings } from "./Http.ts"
 import { Llm } from "./Llm.ts"
+import { Oidc } from "./Oidc.ts"
+import type { OidcSettings } from "./Oidc.ts"
+import { OidcRoutes } from "./OidcRoutes.ts"
 import type { LlmSettings } from "./Llm.ts"
 import { RecipeImport } from "./RecipeImport.ts"
 import type { ResolveHost } from "./RecipeImport.ts"
@@ -22,7 +25,8 @@ import { Users } from "./Users.ts"
 
 export interface AppOptions {
   readonly databaseFile: string
-  readonly secureCookies: boolean
+  // The OpenID Connect provider every sign-in goes through.
+  readonly oidc: OidcSettings
   // AI provider settings; the AI features are disabled without them.
   readonly ai?: LlmSettings | undefined
   // Overrides the global fetch used for AI calls and recipe imports (tests).
@@ -42,18 +46,17 @@ export const makeAppLayer = (options: AppOptions) => {
   const recipeImport = RecipeImport.layer(options.resolveHost).pipe(Layer.provide(fetch))
 
   const services = Backups.layer.pipe(
-    Layer.provideMerge(Layer.mergeAll(Auth.layer, Foods.layer, Shares.layer, Reviews.layer, recipeImport)),
+    Layer.provideMerge(Layer.mergeAll(Auth.layer, Oidc.layer(options.oidc), Foods.layer, Shares.layer, Reviews.layer, recipeImport)),
     Layer.provideMerge(Layer.mergeAll(Users.layer, Recipes.layer, ai)),
     Layer.provideMerge(databaseLayer(options.databaseFile))
   )
 
-  const handlers = ApiHandlers.pipe(
-    Layer.provide(AuthorizationLive),
-    Layer.provide(Layer.succeed(Settings, { secureCookies: options.secureCookies })),
-    Layer.provide(services)
-  )
+  // A site served over https only ever gets its cookies back over https.
+  const settings = Layer.succeed(Settings, { secureCookies: new URL(options.oidc.publicUrl).protocol === "https:" })
 
-  const api = HttpApiBuilder.layer(Api).pipe(Layer.provide(handlers))
+  const handlers = ApiHandlers.pipe(Layer.provide(AuthorizationLive), Layer.provide(settings), Layer.provide(services))
+
+  const api = Layer.mergeAll(HttpApiBuilder.layer(Api).pipe(Layer.provide(handlers)), OidcRoutes.pipe(Layer.provide([settings, services])))
 
   if (options.webDir === undefined) return Layer.mergeAll(api, SecurityHeaders, Delivery)
 

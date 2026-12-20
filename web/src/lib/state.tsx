@@ -10,7 +10,6 @@ import { getLocale, translate } from "../i18n/index.tsx"
 type SessionState =
   | { readonly status: "loading" }
   | { readonly status: "unreachable" }
-  | { readonly status: "setup" }
   | { readonly status: "anonymous" }
   // `expired`: the server dropped the session while the app was open. The app stays mounted, so nothing in progress is
   // lost, and asks to sign in again on top of it.
@@ -48,13 +47,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
         return { status: "ready", user: await api.session.me(), expired: false }
       } catch (error) {
         // Only a refusal means nobody is signed in: a server error or an unreachable server says nothing about the session.
-        if (!(error instanceof ApiError) || error.status !== 401) return { status: "unreachable" }
-        try {
-          const { needsSetup } = await api.auth.status()
-          return { status: needsSetup ? "setup" : "anonymous" }
-        } catch {
-          return { status: "unreachable" }
-        }
+        return error instanceof ApiError && error.status === 401 ? { status: "anonymous" } : { status: "unreachable" }
       }
     }
     void resolve().then((next) => {

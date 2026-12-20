@@ -14,10 +14,9 @@ type Classification = {
 // "cache": household data readable offline, purged on sign-out. "never": public, credential, admin, AI or bulk
 // export responses, which must not stay on a shared device. Writes are never cached whatever is written here.
 export const CLASSIFICATION = {
-  auth: { status: "never", setup: "never", login: "never" },
   // The signed-in user is what lets the app start offline.
-  session: { me: "cache", logout: "never", changePassword: "never" },
-  users: { list: "never", create: "never", resetPassword: "never", remove: "never" },
+  session: { me: "cache", logout: "never" },
+  users: { list: "never", setRole: "never", remove: "never" },
   recipes: {
     list: "cache",
     get: "cache",

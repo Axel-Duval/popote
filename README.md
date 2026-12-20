@@ -14,12 +14,14 @@
   <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-%E2%9C%93-green">
 </p>
 
-**Popote** is a self-hosted recipe book for a household: save your recipes, find them again, cook them step by step on a tablet, and share them with a link. It runs in a single Docker container with a SQLite database, and needs no external service: the AI features are optional.
+**Popote** is a self-hosted recipe book for a household: save your recipes, find them again, cook them step by step on a tablet, and share them with a link. It runs in a single Docker container with a SQLite database. Sign-in goes through your own OpenID Connect provider (Pocket ID, Authelia, Keycloak...), and the AI features are optional.
 
 The interface is available in **French** and **English**.
 
 > [!NOTE]
-> Popote has one account per person, the first one being the administrator. It is made to run on your home network or behind an HTTPS reverse proxy, see [Access from outside the machine](#access-from-outside-the-machine).
+> Popote has no passwords of its own: everyone signs in through the household's OpenID Connect provider, see [Sign-in (OpenID Connect)](#sign-in-openid-connect).
+> Each person gets an account on their first sign-in, the first one being the administrator.
+> It is made to run on your home network or behind an HTTPS reverse proxy, see [Access from outside the machine](#access-from-outside-the-machine).
 
 ![Popote: the recipe list](docs/screenshots/list.webp)
 
@@ -48,7 +50,7 @@ The interface is available in **French** and **English**.
 
 - **Reviews**: 1 to 5 hearts with an optional comment, and the average rating on the cards.
 - **Sharing**: a secret, read-only, revocable link that needs no account. Personal notes are never exposed.
-- **Households**: one account per person, with an administrator who can add, reset or delete the others.
+- **Households**: one account per person, created on their first sign-in through your OpenID Connect provider, with administrators who can promote or remove the others.
 - **Backup and export**: JSON export and import of everything (photos, notes and reviews included), Markdown and PDF export per recipe. Administrators also follow the AI token consumption.
 
   <img src="docs/screenshots/settings.webp" alt="Settings: AI usage and backup" width="700">
@@ -86,9 +88,15 @@ docker run -d \
   --name popote \
   -p 4242:4242 \
   -v popote-data:/data \
+  -e PUBLIC_URL=https://popote.example.com \
+  -e OIDC_ISSUER=https://id.example.com \
+  -e OIDC_CLIENT_ID=your_client_id \
+  -e OIDC_CLIENT_SECRET=your_client_secret \
   --restart unless-stopped \
   ghcr.io/axel-duval/popote:latest
 ```
+
+Create the client in your provider first, see [Sign-in (OpenID Connect)](#sign-in-openid-connect).
 
 To enable the AI features, add `-e AI_PROVIDER=openai -e AI_API_KEY=your_key` (see [Configuration](#configuration)).
 
@@ -97,10 +105,11 @@ To enable the AI features, add `-e AI_PROVIDER=openai -e AI_API_KEY=your_key` (s
 ```sh
 git clone https://github.com/Axel-Duval/popote
 cd popote
+cp .env.example .env   # then fill in PUBLIC_URL and the OIDC_* values
 docker compose up -d --build
 ```
 
-The application is available at <http://localhost:4242>. On first launch, create the administrator account from the home page.
+The application is available at `PUBLIC_URL`. The first person to sign in becomes the administrator.
 
 The data (SQLite database `popote.db`) lives in the Docker volume `popote-data`, mounted on `/data`. To back up, use the JSON export in the settings or copy the `popote.db` file from the volume.
 
@@ -114,10 +123,42 @@ Copy [`.env.example`](.env.example) to `.env` to change these values; Docker Com
 | --- | --- | --- |
 | `PORT` | `4242` | Listening port (used inside and outside the container with Compose) |
 | `DATA_DIR` | `/data` | Database folder |
-| `SECURE_COOKIES` | `false` | Set to `true` behind HTTPS |
+| `PUBLIC_URL` | _(required)_ | Address Popote is reached at, e.g. `https://popote.example.com`; cookies are `Secure` when it is https |
+| `OIDC_ISSUER` | _(required)_ | Issuer of the OpenID Connect provider, e.g. `https://id.example.com` |
+| `OIDC_CLIENT_ID` | _(required)_ | Client ID of Popote in the provider |
+| `OIDC_CLIENT_SECRET` | _(required)_ | Client secret of Popote in the provider |
 | `AI_PROVIDER` | `gemini` | AI provider: `gemini`, `openai` or `anthropic` |
 | `AI_API_KEY` | _(empty)_ | API key of the provider; the AI features are disabled without it |
 | `AI_MODEL` | _(provider default)_ | Model name; defaults to `gemini-flash-lite-latest`, `gpt-4o-mini` or `claude-haiku-4-5` |
+
+### Sign-in (OpenID Connect)
+
+Popote has no passwords: it delegates sign-in to an OpenID Connect provider such as [Pocket ID](https://pocket-id.org), Authelia, Authentik or Keycloak.
+The server does not start without the four `PUBLIC_URL` and `OIDC_*` variables.
+
+In the provider, create a confidential client (not public) for Popote:
+
+- Callback (redirect) URL: `<PUBLIC_URL>/api/auth/oidc/callback`, e.g. `https://popote.example.com/api/auth/oidc/callback`.
+- PKCE: enabled (Popote always sends it).
+- Scopes: `openid profile email`.
+
+Then copy its client ID and secret into `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, and the provider's address into `OIDC_ISSUER` (with Pocket ID, its `APP_URL`).
+
+How accounts work:
+
+- An account is created the first time someone signs in. The very first one is the administrator, the next ones are members.
+- An account is tied to the provider's stable identifier (`sub`), not to the email or username. The username comes from `preferred_username` (with a numeric suffix if it is already taken) and the display name from `name`, updated at each sign-in.
+- Who may sign in is decided in the provider. With Pocket ID, restrict the client to a user group ("Allowed user groups").
+- Administrators promote or remove accounts in Settings. A removed account is created again if that person signs in again, so remove their access in the provider too.
+- Sessions last 30 days. Signing out of Popote does not sign out of the provider.
+- When a session expires while the app is open, signing in again happens in a popup, so nothing in progress is lost.
+
+`OIDC_ISSUER` should be https. An `http://` issuer is accepted, with a warning at startup, for a provider reached on a trusted network or on the same machine.
+
+> [!IMPORTANT]
+> Upgrading from a version with passwords removes the existing accounts and sessions: they cannot be matched to an identity of the provider safely.
+> Recipes, photos, notes and reviews are kept; reviews and recipes simply lose their author.
+> Export a JSON backup first if you want reviews to be attached again by username after everyone has signed in.
 
 ### Language
 
@@ -142,7 +183,7 @@ The provider and its key come from environment variables only (see `.env.example
 ### Access from outside the machine
 
 Offline mode, installation as an app and link sharing to Popote require a secure context: `localhost` or HTTPS.
-To reach it from other devices, put the application behind an HTTPS reverse proxy (Caddy, Traefik, nginx) and set `SECURE_COOKIES=true`.
+To reach it from other devices, put the application behind an HTTPS reverse proxy (Caddy, Traefik, nginx) and set `PUBLIC_URL` to its https address: the cookies are then `Secure`.
 
 The server already sends a strict `Content-Security-Policy` (everything from its own origin), `Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff` on every response, and `X-Robots-Tag: noindex, nofollow` on share links. Keep them if your proxy adds headers of its own.
 
@@ -152,11 +193,22 @@ The server already sends a strict `Content-Security-Policy` (everything from its
 
 ```sh
 pnpm install
-pnpm run dev:server   # API on http://localhost:4242 (data in ./data)
+pnpm run dev:server   # API on http://localhost:4242 (data in ./data), needs PUBLIC_URL and OIDC_* in .env
 pnpm run dev:web      # interface on http://localhost:5173, proxied to the API
 ```
 
 The version of pnpm is pinned in `package.json`; `corepack enable` installs it.
+
+Signing in needs an OpenID Connect provider. A local Pocket ID is enough:
+
+```sh
+docker run -d --name pocket-id -p 1411:1411 -v pocket-id-data:/app/data \
+  -e APP_URL=http://localhost:1411 -e ENCRYPTION_KEY=$(openssl rand -hex 32) \
+  ghcr.io/pocket-id/pocket-id:latest
+```
+
+Create its administrator at <http://localhost:1411/setup>, then a client with the callback URL `http://localhost:5173/api/auth/oidc/callback`, and set `PUBLIC_URL=http://localhost:5173` and `OIDC_ISSUER=http://localhost:1411` in `.env`.
+The tests do not need it: they sign in through an in-memory provider (`src/server/test-oidc.ts`).
 
 | Command | Purpose |
 | --- | --- |

@@ -24,7 +24,6 @@ const matchCachePolicy = (rules, method, pathname) => {
 }
 
 const CACHE_RULES = [
-  {"method":"GET","path":"/api/auth/status","policy":"never"},
   {"method":"GET","path":"/api/auth/me","policy":"cache"},
   {"method":"GET","path":"/api/users","policy":"never"},
   {"method":"GET","path":"/api/recipes","policy":"cache"},

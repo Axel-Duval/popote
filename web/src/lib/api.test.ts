@@ -19,11 +19,12 @@ describe("api client", () => {
     expect(listener).toHaveBeenCalledOnce()
   })
 
-  it("does not take a wrong password for an expired session", async () => {
-    respond(401, JSON.stringify({ code: "invalidCredentials", message: "Invalid credentials" }))
+  it("only takes the server's own sessionExpired refusal for an expired session", async () => {
+    // A reverse proxy asking for its own credentials, for example.
+    respond(401, "<html>Authorization Required</html>")
     const listener = vi.fn()
     const unsubscribe = onSessionExpired(listener)
-    await expect(api.auth.login({ payload: { username: "ada", password: "nope" } })).rejects.toBeInstanceOf(ApiError)
+    await expect(api.recipes.list()).rejects.toBeInstanceOf(ApiError)
     unsubscribe()
     expect(listener).not.toHaveBeenCalled()
   })

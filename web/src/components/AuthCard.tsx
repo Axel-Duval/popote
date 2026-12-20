@@ -17,3 +17,16 @@ export function AuthCard({ onSubmit, children }: { readonly onSubmit?: FormEvent
 export function AuthTitle({ children }: { readonly children: ReactNode }) {
   return <H1 className="text-center font-display text-[2.3rem] font-bold text-orange-d narrow:text-[2.3rem]">{children}</H1>
 }
+
+// The app's logo at the top of the sign-in screens.
+export function AuthLogo() {
+  return (
+    <img
+      src="/icons8-open-book-color-pixels-96.png"
+      alt=""
+      width={96}
+      height={96}
+      className="mx-auto mt-[0.4rem] mb-[0.2rem] block size-24 [image-rendering:pixelated]"
+    />
+  )
+}

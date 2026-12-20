@@ -4,6 +4,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { makeAppLayer } from "./App.ts"
 import type { AppOptions } from "./App.ts"
 import { Client } from "./test-client.ts"
+import { FakeOidcProvider, signIn } from "./test-oidc.ts"
+
+const provider = new FakeOidcProvider()
 
 interface Call {
   readonly url: string
@@ -30,7 +33,7 @@ const GEMINI = { provider: "gemini", model: "test-model", apiKey: Redacted.make(
 
 const makeWebHandler = (options: Partial<AppOptions>) =>
   HttpRouter.toWebHandler(
-    makeAppLayer({ databaseFile: ":memory:", secureCookies: false, fetch: fakeFetch, ...options }).pipe(
+    makeAppLayer({ databaseFile: ":memory:", oidc: provider.settings, fetch: fakeFetch, ...options }).pipe(
       Layer.provide(HttpServer.layerServices)
     )
   )
@@ -52,7 +55,7 @@ describe("AI without settings", () => {
     const web = makeWebHandler({ ai: undefined })
     try {
       const owner = new Client((request) => web.handler(request))
-      await owner.call("POST", "/api/auth/setup", { username: "axel", displayName: "Axel", password: "password123" })
+      await signIn(owner, provider, { sub: "sub-axel", preferred_username: "axel", name: "Axel" })
       expect((await owner.call("GET", "/api/ai/status")).json).toEqual({ configured: false })
       const refused = await owner.call("POST", "/api/ai/improve-step", { locale: "fr", text: "Melanger", mode: "correct" })
       expect(refused.status).toBe(503)
@@ -71,10 +74,9 @@ describe("gemini integration", () => {
 
   it("is available when the key comes from the environment", async () => {
     owner = admin()
-    await owner.call("POST", "/api/auth/setup", { username: "axel", displayName: "Axel", password: "password123" })
-    await owner.call("POST", "/api/users", { username: "camille", displayName: "Camille", password: "secret-pass-1", role: "member" })
+    await signIn(owner, provider, { sub: "sub-axel", preferred_username: "axel", name: "Axel" })
     member = admin()
-    await member.call("POST", "/api/auth/login", { username: "camille", password: "secret-pass-1" })
+    await signIn(member, provider, { sub: "sub-camille", preferred_username: "camille", name: "Camille" })
 
     expect((await owner.call("GET", "/api/ai/status")).json).toEqual({ configured: true })
     expect((await member.call("GET", "/api/ai/status")).json).toEqual({ configured: true })

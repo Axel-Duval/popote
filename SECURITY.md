@@ -20,6 +20,6 @@ You will get an acknowledgment within a week. Popote is maintained in its author
 
 ## Scope
 
-In scope: authentication and sessions, access control between accounts, share links, recipe import from a web address (protection against local network access), handling of the AI API key (environment variable only), and the Docker image.
+In scope: sign-in through OpenID Connect and sessions, access control between accounts, share links, recipe import from a web address (protection against local network access), handling of the AI API key (environment variable only), and the Docker image.
 
-Deployment reminders: serve the application over HTTPS behind a reverse proxy and enable `SECURE_COOKIES=true` as soon as it is reachable from outside the machine. Never publish the AI API key or the `popote.db` database.
+Deployment reminders: serve the application over HTTPS behind a reverse proxy, with an https `PUBLIC_URL`, as soon as it is reachable from outside the machine. Never publish the AI API key, the OIDC client secret or the `popote.db` database.

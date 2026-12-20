@@ -9,6 +9,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { makeAppLayer } from "./App.ts"
 import { Client } from "./test-client.ts"
 import type { Handler } from "./test-client.ts"
+import { FakeOidcProvider } from "./test-oidc.ts"
+
+const provider = new FakeOidcProvider()
 
 // What the static file server needs from the platform: the real file system, as the production server has.
 const platform = NodeHttpPlatform.layer.pipe(Layer.provideMerge(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer, Etag.layerWeak)))
@@ -26,7 +29,7 @@ beforeAll(() => {
   writeFileSync(join(webDir, "index.html"), "<!doctype html><title>Popote</title>")
   writeFileSync(join(webDir, "assets", "index-abc123.js"), SCRIPT)
   const web = HttpRouter.toWebHandler(
-    makeAppLayer({ databaseFile: ":memory:", secureCookies: false, webDir }).pipe(Layer.provide(platform))
+    makeAppLayer({ databaseFile: ":memory:", oidc: provider.settings, webDir }).pipe(Layer.provide(platform))
   )
   handler = (request) => web.handler(request)
   dispose = web.dispose
